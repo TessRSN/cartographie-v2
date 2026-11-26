@@ -38,27 +38,51 @@ const CHAMPS_RSN = ['nom', 'lien', 'description'];
 const LIENS_AVEC_RESSOURCE = ['responsable', 'jy-travaille', 'aucun'];
 const MAX_VALEURS = 30;
 
-const MESSAGES = {
-  obligatoire: 'Ce champ est obligatoire.',
-  texte: 'Ce champ doit contenir du texte.',
-  tropLong: (max) => `Ce champ dépasse ${max} caractères.`,
-  url: 'Cette adresse doit commencer par http:// ou https://.',
-  doi: 'Le DOI doit commencer par https://doi.org/.',
-  courriel: "Cette adresse courriel n'a pas la bonne forme.",
-  choix: "Cette valeur ne fait pas partie des choix possibles.",
-  liste: 'Ce champ doit être une liste de valeurs.',
-  virgule: 'Une valeur ne peut pas contenir de virgule.',
-  tropDeValeurs: `Ce champ accepte au plus ${MAX_VALEURS} valeurs.`,
-  coche: 'Ce champ se coche ou se décoche.',
-  saisie: 'La proposition est illisible.',
+// Messages de validation, dans les deux langues du site. Le panneau et le serveur valident en
+// français par défaut ; le formulaire public valide dans sa langue et l'annonce au serveur.
+const MESSAGES_PAR_LANGUE = {
+  fr: {
+    obligatoire: 'Ce champ est obligatoire.',
+    texte: 'Ce champ doit contenir du texte.',
+    tropLong: (max) => `Ce champ dépasse ${max} caractères.`,
+    url: 'Cette adresse doit commencer par http:// ou https://.',
+    doi: 'Le DOI doit commencer par https://doi.org/.',
+    courriel: "Cette adresse courriel n'a pas la bonne forme.",
+    choix: "Cette valeur ne fait pas partie des choix possibles.",
+    liste: 'Ce champ doit être une liste de valeurs.',
+    virgule: 'Une valeur ne peut pas contenir de virgule.',
+    tropDeValeurs: `Ce champ accepte au plus ${MAX_VALEURS} valeurs.`,
+    coche: 'Ce champ se coche ou se décoche.',
+    saisie: 'La proposition est illisible.',
+  },
+  en: {
+    obligatoire: 'This field is required.',
+    texte: 'This field must contain text.',
+    tropLong: (max) => `This field is longer than ${max} characters.`,
+    url: 'This address must start with http:// or https://.',
+    doi: 'The DOI must start with https://doi.org/.',
+    courriel: 'This email address is not in the right format.',
+    choix: 'This value is not one of the available choices.',
+    liste: 'This field must be a list of values.',
+    virgule: 'A value cannot contain a comma.',
+    tropDeValeurs: `This field accepts up to ${MAX_VALEURS} values.`,
+    coche: 'This field is either checked or unchecked.',
+    saisie: 'The suggestion could not be read.',
+  },
 };
+// Sans langue donnée : dans le navigateur, la langue courante de la page (texte.js) ; sur le serveur, le français.
+function messagesPour(langue) {
+  const courante = typeof module !== 'undefined' && module.exports ? 'fr' : (typeof racine.langueCourante === 'function' ? racine.langueCourante() : 'fr');
+  return MESSAGES_PAR_LANGUE[(langue || courante) === 'en' ? 'en' : 'fr'];
+}
 
 function estVide(v) {
   return v === null || v === undefined || v === '' || v === false || (Array.isArray(v) && v.length === 0);
 }
 
-// Valide une valeur selon son champ. Renvoie { valeur } ou { erreur }.
-function valider(champ, brut, options) {
+// Valide une valeur selon son champ. Renvoie { valeur } ou { erreur }, l'erreur dans la langue donnée.
+function valider(champ, brut, options, langue) {
+  const MESSAGES = messagesPour(langue);
   const { saisie, max } = champ;
   if (saisie === 'coche') return typeof brut === 'boolean' ? { valeur: brut } : { erreur: MESSAGES.coche };
 
@@ -105,7 +129,9 @@ function valider(champ, brut, options) {
 }
 
 // genre : 'nouvelle', 'modification' ou 'rsn' (à remplir par le RSN).
-function nettoyer(saisie, { role = 'proposant', options = {}, genre = 'modification' } = {}) {
+// langue : celle des messages d'erreur ('fr' ou 'en').
+function nettoyer(saisie, { role = 'proposant', options = {}, genre = 'modification', langue } = {}) {
+  const MESSAGES = messagesPour(langue);
   const valeurs = {}; const erreurs = {};
   if (!saisie || typeof saisie !== 'object' || Array.isArray(saisie)) return { valeurs, erreurs: { _: MESSAGES.saisie } };
   for (const champ of CHAMPS) {
@@ -113,7 +139,7 @@ function nettoyer(saisie, { role = 'proposant', options = {}, genre = 'modificat
     if (!Object.prototype.hasOwnProperty.call(saisie, cle)) continue;
     if (champ.role === 'approbateur' && role !== 'approbateur') continue;
     if (genre === 'rsn' && !CHAMPS_RSN.includes(cle)) continue;
-    const resultat = valider(champ, saisie[cle], options);
+    const resultat = valider(champ, saisie[cle], options, langue);
     if (resultat.erreur) erreurs[cle] = resultat.erreur;
     else valeurs[cle] = resultat.valeur;
   }
@@ -205,7 +231,7 @@ function correctionsPanneau(valeurs, depart) {
   return corrections;
 }
 
-const api = { CHAMPS, OBLIGATOIRES, LIENS_AVEC_RESSOURCE, nettoyer, calculerChangements, champsBouscules, fusionner, estVide, egales, departPanneau, correctionsPanneau };
+const api = { MESSAGES_PAR_LANGUE, CHAMPS, OBLIGATOIRES, LIENS_AVEC_RESSOURCE, nettoyer, calculerChangements, champsBouscules, fusionner, estVide, egales, departPanneau, correctionsPanneau };
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 else racine.Champs = api;
 })(typeof window !== 'undefined' ? window : globalThis);
