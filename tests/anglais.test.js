@@ -399,3 +399,169 @@ test('carte de fiche : libellés anglais, valeurs et liens inchangés', () => {
   // Un type inconnu de la table s'affiche tel quel, dans les deux langues.
   assert.ok(enAnglais(() => htmlCarteFiche(fiche('Y', { typePrincipal: 'Observatoire' }))).includes('<span>Observatoire</span>'));
 });
+
+// ─── La bascule : le code public, le gabarit, les pages servies ───
+const fs = require('node:fs');
+const path = require('node:path');
+const lirePublic = (...morceaux) => fs.readFileSync(path.join(__dirname, '..', 'public', ...morceaux), 'utf8');
+const PAGES_PUBLIQUES = ['gabarit.html'];
+const SCRIPTS_PUBLICS = ['app.js', 'fiche.js', 'carte.js', 'graphe.js'];
+// Le code sans ses commentaires : un commentaire peut nommer TEXTES, pas le code.
+const sansCommentaires = (source) => source.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').map((ligne) => ligne.replace(/(^|\s)\/\/.*$/, '')).join('\n');
+
+test('garde contre le français en dur : le code public ne lit jamais TEXTES directement', () => {
+  for (const script of SCRIPTS_PUBLICS) {
+    const code = sansCommentaires(lirePublic('js', script));
+    const fautes = code.split('\n').filter((ligne) => /\bTEXTES\b/.test(ligne) || /\bMESSAGES_PAR_LANGUE\b/.test(ligne));
+    assert.deepEqual(fautes, [], `${script} : passer par textes()`);
+    assert.ok(/\btextes\(\)/.test(code), `${script} : lit les textes de la langue courante`);
+    // Ni tri ni date figés en français.
+    assert.ok(!/localeCompare\([^)]*'fr'/.test(code), `${script} : tri figé en français`);
+    assert.ok(!/toLocale(?:Date)?String\('fr/.test(code), `${script} : date figée en français`);
+  }
+  // La garde voit bien une lecture directe.
+  assert.ok(/\bTEXTES\b/.test(sansCommentaires('const T = TEXTES.fiche; // TEXTES')));
+  assert.ok(!/\bTEXTES\b/.test(sansCommentaires('const T = textes().fiche; // jamais TEXTES\n/* TEXTES */')));
+});
+
+test('garde : aucun libellé séparé par « : » écrit en dur dans le code public', () => {
+  // « Portée : Le Québec » en français, « Scope: Quebec » en anglais : le séparateur vient de textes().deuxPoints.
+  for (const script of ['app.js', 'fiche.js', 'carte.js', 'graphe.js']) {
+    const code = sansCommentaires(lirePublic('js', script));
+    const fautes = code.split('\n').filter((ligne) => /\}\s:\s\$\{|\)\}\s:\s</.test(ligne));
+    assert.deepEqual(fautes, [], script);
+  }
+});
+
+test('la langue du graphe et du portrait est la langue courante du site', () => {
+  const { langueDuSite } = require('../public/js/libelles-sujets.js');
+  assert.equal(langueDuSite(), 'fr');
+  assert.equal(enAnglais(() => langueDuSite()), 'en');
+  const app = lirePublic('js', 'app.js');
+  const graphe = lirePublic('js', 'graphe.js');
+  // Au changement de langue, les trois copies gardées sont refaites ou oubliées.
+  const bascule = app.slice(app.indexOf('function appliquerLangue()'), app.indexOf('function basculerLangue()'));
+  assert.match(bascule, /chiffres = statistiquesBandeau\(etat\.ressources, 6, langueDuSite\(\)\)/);
+  assert.match(bascule, /connexionsGardees = null/);
+  assert.match(bascule, /prevenir\('langue'\)/);
+  const suite = graphe.slice(graphe.indexOf('function changerLangue(etat)'), graphe.indexOf('function suivre(etat, motif)'));
+  assert.match(suite, /\bg = null;/);
+  assert.match(graphe, /calculerSujets\(etat\.ressources, undefined, langueDuSite\(\)\)/);
+  assert.equal((graphe.match(/calculerConnexions\([^;]*langueDuSite\(\)\)/g) || []).length, 2);
+  assert.match(app, /calculerConnexions\(etat\.ressources, undefined, langueDuSite\(\)\)/);
+  assert.match(app, /suggestions\(etat\.ressources, \$\('champRecherche'\)\.value, langueDuSite\(\)\)/);
+});
+
+test('la bascule traite tout ce qui est à l\'écran, et le retour arrière', () => {
+  const app = lirePublic('js', 'app.js');
+  const bascule = app.slice(app.indexOf('function appliquerLangue()'), app.indexOf('function basculerLangue()'));
+  for (const geste of ['poserLesTextes()', 'majDemandeLien()', 'remplirFiltres()', 'rafraichir({ garderPage: true })', 'afficherSuggestions()', 'remplirFiche(ouverte, { garderPosition: true })', 'document.title = titreDeLaPage()']) {
+    assert.ok(bascule.includes(geste), geste);
+  }
+  // rafraichir() redessine la liste, le compte, les étiquettes de sélection et le portrait.
+  const rafraichir = app.slice(app.indexOf('function rafraichir('), app.indexOf('function nombrePages()'));
+  for (const geste of ['afficherListe()', 'afficherCompte()', 'afficherSelection()', 'afficherPortrait()']) assert.ok(rafraichir.includes(geste), geste);
+  assert.match(app, /amorcerLangue\(window\);/);
+  assert.match(app, /addEventListener\('pageshow'/);
+  assert.match(app, /\$\('boutonLangue'\)\.addEventListener\('click', basculerLangue\)/);
+  // Les cases gardent la valeur française ; seul le libellé est traduit.
+  assert.match(app, /case_\.value = valeur;/);
+  assert.match(app, /nom\.textContent = libelleDe\(cle, valeur\)/);
+  assert.match(app, /data-valeur="\$\{echapper\(t\.type\)\}" title="\$\{echapper\(libelleDe\('type', t\.type\)\)\}"/);
+  // La carte et le graphe suivent le motif « langue ».
+  assert.match(lirePublic('js', 'carte.js'), /if \(motif === 'langue'\) \{ changerLangue\(etat\); return; \}/);
+  assert.match(lirePublic('js', 'graphe.js'), /if \(motif === 'langue'\) \{ changerLangue\(etat\); return; \}/);
+  assert.match(lirePublic('js', 'carte.js'), /bindPopup\(\(\) => htmlFenetre\(porteur, ressources\)/);
+});
+
+// Une page réduite à ce que poserTextes() touche.
+function fausseFeuille(elements) {
+  const page = {
+    documentElement: { lang: 'fr' },
+    querySelectorAll: (selecteur) => elements.filter((el) => {
+      const m = /^\[data-([a-z-]+)\]$/.exec(selecteur);
+      const cle = m[1].replace(/-([a-z])/g, (_, c) => c.toUpperCase());
+      return el.dataset[cle] !== undefined;
+    }),
+    getElementById: (id) => elements.find((el) => el.id === id) || null,
+  };
+  return page;
+}
+const fauxElement = (proprietes) => ({ dataset: {}, textContent: '', attributs: {}, setAttribute(nom, valeur) { this.attributs[nom] = valeur; }, ...proprietes });
+
+test('poserTextes : textes, attributs, langue de la page et bouton de langue', () => {
+  const titre = fauxElement({ dataset: { texte: 'titre' } });
+  const champ = fauxElement({ dataset: { texteIndice: 'recherche', texteAria: 'rechercheNom' } });
+  const logo = fauxElement({ dataset: { texteAlt: 'logo', texteTitre: 'siteReseau' } });
+  const inconnu = fauxElement({ dataset: { texte: 'cle.absente' }, textContent: 'inchangé' });
+  const fonction = fauxElement({ dataset: { texte: 'compte' }, textContent: 'inchangé' });
+  const bouton = fauxElement({ id: 'boutonLangue' });
+  const code = fauxElement({ id: 'codeLangue' });
+  const page = fausseFeuille([titre, champ, logo, inconnu, fonction, bouton, code]);
+  T.poserTextes(page);
+  assert.equal(page.documentElement.lang, 'fr');
+  assert.equal(titre.textContent, 'Cartographie des ressources en santé numérique');
+  assert.deepEqual(champ.attributs, { placeholder: 'Rechercher une ressource, un sujet, un porteur…', 'aria-label': 'Rechercher une ressource' });
+  // Sur la page française, le bouton mène à l'anglais et le dit en anglais.
+  assert.deepEqual([code.textContent, bouton.attributs.lang, bouton.attributs['aria-label'], bouton.title], ['EN', 'en', 'Switch to English', 'Switch to English']);
+  enAnglais(() => T.poserTextes(page));
+  assert.equal(page.documentElement.lang, 'en');
+  assert.equal(titre.textContent, 'Digital Health Resource Map');
+  assert.deepEqual(champ.attributs, { placeholder: 'Search for a resource, a topic, a lead organization…', 'aria-label': 'Search for a resource' });
+  assert.deepEqual(logo.attributs, { alt: 'RSN logo', title: 'Open the Digital Health Network website' });
+  assert.deepEqual([code.textContent, bouton.attributs.lang, bouton.attributs['aria-label'], bouton.title], ['FR', 'fr', 'Passer au français', 'Passer au français']);
+  assert.deepEqual([inconnu.textContent, fonction.textContent], ['inchangé', 'inchangé']);
+  T.poserTextes(page);
+  assert.equal(titre.textContent, 'Cartographie des ressources en santé numérique');
+});
+
+test('gabarits : chaque clé data-texte* existe dans les deux langues, et le texte écrit dans la page est le français', () => {
+  for (const fichier of PAGES_PUBLIQUES) {
+    const html = lirePublic(fichier);
+    const cles = [...html.matchAll(/data-texte(?:-aria|-titre|-indice|-alt)?="([^"]+)"/g)].map((m) => m[1]);
+    assert.ok(cles.length >= 5, `${fichier} : ${cles.length} clés`);
+    for (const cle of new Set(cles)) {
+      assert.equal(typeof texteDe(cle, 'fr'), 'string', `${fichier} : ${cle}`);
+      assert.equal(typeof texteDe(cle, 'en'), 'string', `${fichier} : ${cle}`);
+    }
+    // Le texte servi sans JavaScript est celui du jeu français.
+    for (const m of html.matchAll(/<(\w+)[^>]*\sdata-texte="([^"]+)"[^>]*>([^<]*)</g)) assert.equal(m[3], texteDe(m[2], 'fr'), `${fichier} : ${m[2]}`);
+    assert.match(html, /<html lang="fr">/);
+  }
+});
+
+test('gabarits : le bouton de langue est dans le bandeau de l\'accueil, des fiches et du formulaire', () => {
+  for (const fichier of PAGES_PUBLIQUES) {
+    const html = lirePublic(fichier);
+    const bandeau = html.slice(html.indexOf('<header'), html.indexOf('</header>'));
+    const bouton = /<button type="button" class="header-btn header-langue" id="boutonLangue" lang="en" aria-label="Switch to English" title="Switch to English">[\s\S]*?<\/button>/.exec(bandeau);
+    assert.ok(bouton, `${fichier} : bouton de langue dans le bandeau`);
+    assert.match(bouton[0], /<span id="codeLangue" aria-hidden="true">EN<\/span>/);
+    assert.match(bouton[0], /<svg[^>]*aria-hidden="true"/);
+    assert.equal((html.match(/id="boutonLangue"/g) || []).length, 1);
+    // texte.js est chargé avant le script de la page.
+    const rang = (nom) => html.indexOf(`/js/${nom}.js`);
+    assert.ok(rang('texte') > 0 && rang('texte') < rang(fichier === 'gabarit.html' ? 'app' : 'proposer'));
+  }
+  assert.ok(!lirePublic('admin.html').includes('boutonLangue'), 'le panneau reste en français, sans bouton');
+});
+
+test('pages servies : og:locale fr_CA et son alternative en_CA, sans hreflang ni adresse par langue', () => {
+  const { rendrePage, rendreAccueil, rendreIntrouvable } = require('../lib/page-publique');
+  const gabarit = lirePublic('gabarit.html');
+  const f = fiche('CBRAIN', { phrase: 'Une plateforme.', etat: 'Actif', modesAcces: ['Ouvert'] });
+  const pages = [enAnglais(() => rendrePage(gabarit, f, { origine: 'https://carto.exemple', indexation: true }).html), rendreAccueil(gabarit, { origine: 'https://carto.exemple', indexation: true }), rendreIntrouvable(gabarit, { origine: 'https://carto.exemple' })];
+  for (const html of pages) {
+    assert.equal((html.match(/<meta property="og:locale" content="fr_CA">/g) || []).length, 1);
+    assert.equal((html.match(/<meta property="og:locale:alternate" content="en_CA">/g) || []).length, 1);
+    assert.ok(!/hreflang/i.test(html) && !html.includes('/en/'));
+    assert.match(html, /<html lang="fr">/);
+  }
+  // La page servie reste en français, même si une langue courante traînait dans le processus.
+  assert.ok(pages[0].includes('>Actif<') && pages[0].includes('Y accéder') && pages[0].includes('>Ouvert<') && !pages[0].includes('>Active<'));
+  // Le lien de retour et le message d'une adresse inconnue portent leur clé : la page les repasse en anglais.
+  assert.match(pages[0], /<a class="bouton" href="\/" data-texte="fiche\.retour">Voir toutes les ressources<\/a>/);
+  assert.match(pages[2], /<p data-texte="fiche\.introuvable">Cette ressource n&#39;existe pas ou n&#39;est plus dans la cartographie\.<\/p>/);
+  assert.match(rendreIntrouvable(gabarit, { origine: '', message: TEXTES.indisponible, cle: 'indisponible' }), /<p data-texte="indisponible">Les données ne sont pas disponibles pour le moment\.<\/p>/);
+  assert.match(rendreIntrouvable(gabarit, { origine: '', message: 'Autre message' }), /<p>Autre message<\/p>/);
+});

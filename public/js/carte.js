@@ -16,6 +16,7 @@ let groupe = null;
 let vueEnsemble = null;   // cadrage repris par le bouton « Recentrer »
 let dessinEnAttente = false;
 let derniereSignature = null;
+let derniersComptes = null;  // { surCarte, horsCarte } du dernier dessin, pour redire les compteurs dans une autre langue
 
 function couche(cle) {
   // CARTO Voyager avec clé, sinon OpenStreetMap (les tuiles CARTO sans clé portent un filigrane).
@@ -53,26 +54,27 @@ function htmlFenetre(porteur, ressources) {
   const parType = new Map();
   for (const r of ressources) { const cle = cleType(r.typePrincipal); parType.set(cle, (parType.get(cle) || 0) + 1); }
   const types = [...parType.entries()].sort((a, b) => b[1] - a[1])
-    .map(([cle, nombre]) => `<span class="type-${cle} popup-type">${puceType(cle)}${nombre} ${e(TEXTES.typesCourts[cle])}</span>`).join(' · ');
-  const liste = [...ressources].sort((a, b) => String(a.nom).localeCompare(String(b.nom), 'fr'))
-    .map((r) => { const cle = cleType(r.typePrincipal); return `<li class="type-${cle}">${puceType(cle)}<span><a class="map-member-link" href="/ressource/${e(r.adresse)}" data-fiche="${e(r.adresse)}">${e(r.nom)}</a><small>${e(TEXTES.typesCourts[cle])}</small></span></li>`; }).join('');
+    .map(([cle, nombre]) => `<span class="type-${cle} popup-type">${puceType(cle)}${nombre} ${e(textes().typesCourts[cle])}</span>`).join(' · ');
+  const liste = [...ressources].sort((a, b) => String(a.nom).localeCompare(String(b.nom), localeDeTri()))
+    .map((r) => { const cle = cleType(r.typePrincipal); return `<li class="type-${cle}">${puceType(cle)}<span><a class="map-member-link" href="/ressource/${e(r.adresse)}" data-fiche="${e(r.adresse)}">${e(r.nom)}</a><small>${e(textes().typesCourts[cle])}</small></span></li>`; }).join('');
   return `<div class="popup-inst-name">${e(porteur)}</div>`
-    + `<div class="popup-count">${n} <span>${e(TEXTES.carte.ressources(n))}</span></div>`
+    + `<div class="popup-count">${n} <span>${e(textes().carte.ressources(n))}</span></div>`
     + `<div class="popup-type-row">${types}</div>`
     + `<ul class="popup-names">${liste}</ul>`
-    + `<button type="button" class="popup-see" data-porteur="${e(porteur)}">${e(TEXTES.carte.voirFiches)}</button>`;
+    + `<button type="button" class="popup-see" data-porteur="${e(porteur)}">${e(textes().carte.voirFiches)}</button>`;
 }
 
 function majBoutons(etat, surCarte, horsCarte) {
+  derniersComptes = { surCarte, horsCarte };
   const pastille = document.getElementById('pastilleCarte');
   pastille.classList.remove('hidden');
-  document.getElementById('compteCarte').textContent = TEXTES.carte.surLaCarte(surCarte);
+  document.getElementById('compteCarte').textContent = textes().carte.surLaCarte(surCarte);
   // Le bouton compte les fiches hors carte parmi celles que les autres filtres retiennent.
   const bouton = document.getElementById('boutonHorsCarte');
   const actif = etat.filtres.horsCarte;
   bouton.setAttribute('aria-pressed', actif ? 'true' : 'false');
   bouton.setAttribute('aria-expanded', actif ? 'true' : 'false');
-  document.getElementById('texteHorsCarte').textContent = TEXTES.carte.horsCarte(horsCarte.length);
+  document.getElementById('texteHorsCarte').textContent = textes().carte.horsCarte(horsCarte.length);
   bouton.classList.toggle('hidden', !actif && horsCarte.length === 0);
   majPanneau(actif, horsCarte);
 }
@@ -88,12 +90,23 @@ function majPanneau(actif, horsCarte) {
   document.getElementById('listeHorsCarte').innerHTML = horsCarte.map((r) => {
     const cle = cleType(r.typePrincipal);
     const porteur = ((r.porteurs || [])[0] || {}).nom;
-    const detail = [porteur, r.typePrincipal ? TEXTES.typesCourts[cle] || r.typePrincipal : ''].filter(Boolean).map(e).join(' · ');
+    const detail = [porteur, r.typePrincipal ? (cle === 'autre' ? libelleDe('type', r.typePrincipal) : textes().typesCourts[cle]) : ''].filter(Boolean).map(e).join(' · ');
     return `<li><a class="type-${cle}" href="/ressource/${e(r.adresse)}" data-fiche="${e(r.adresse)}">${puceType(cle)}<span><strong>${e(r.nom)}</strong>${detail ? `<small>${detail}</small>` : ''}</span></a></li>`;
   }).join('');
 }
 
+// Changement de langue : la carte ne bouge pas (ni ronds, ni zoom). La fenêtre ouverte d'un lieu se
+// referme (son contenu est écrit à l'ouverture, dans la langue du moment), les compteurs, le panneau
+// « En ligne ou hors Québec » et le message de panne sont redits.
+function changerLangue(etat) {
+  const message = document.querySelector('#carte .carte-message');
+  if (message) message.textContent = textes().carte.indisponible;
+  if (carte) carte.closePopup();
+  if (etat.pret && derniersComptes) majBoutons(etat, derniersComptes.surCarte, derniersComptes.horsCarte);
+}
+
 function dessiner(etat, motif) {
+  if (motif === 'langue') { changerLangue(etat); return; }
   const zone = document.getElementById('zoneCarte');
   zone.classList.toggle('hidden', etat.vue !== 'carte');
   if (motif === 'theme') return;
@@ -101,7 +114,7 @@ function dessiner(etat, motif) {
   if (etat.vue !== 'carte') { dessinEnAttente = true; return; }
   if (typeof L === 'undefined' || !L.markerClusterGroup) {
     const message = document.createElement('p');
-    message.className = 'carte-message'; message.textContent = TEXTES.carte.indisponible;
+    message.className = 'carte-message'; message.textContent = textes().carte.indisponible;
     document.getElementById('carte').replaceChildren(message);
     return;
   }
@@ -152,7 +165,8 @@ function dessiner(etat, motif) {
       radius: Math.min(7 + Math.sqrt(n) * 2.5, 22),
       fillColor: MAUVE, color: MAUVE, weight: 1, opacity: 0.7, fillOpacity: 0.4,
     });
-    marqueur.bindPopup(htmlFenetre(porteur, ressources), { maxWidth: 300 });
+    // Le contenu est écrit à l'ouverture de la fenêtre : il est toujours dans la langue courante.
+    marqueur.bindPopup(() => htmlFenetre(porteur, ressources), { maxWidth: 300 });
     // Leaflet insère ce texte comme du HTML : il est échappé.
     marqueur.bindTooltip(`${echapper(porteur)} (${n})`, { direction: 'top' });
     groupe.addLayer(marqueur);

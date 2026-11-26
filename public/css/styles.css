@@ -151,6 +151,8 @@ body {
 .header-btn:hover { background: rgba(255,255,255,0.2); }
 .header-btn svg { width: 13px; height: 13px; }
 #boutonTheme { padding: 0; }
+/* Bouton de langue : un globe et le code de la langue vers laquelle on va (« EN », « FR »). */
+.header-btn.header-langue { padding: 0 0.7rem; letter-spacing: 0.02em; }
 #boutonTheme svg { width: 15px; height: 15px; }
 /* « Proposer une ressource » : la seule pastille pleine, pour qu'elle se voie sans prendre de place. */
 .header-btn.header-proposer { background: #fff; color: #1a365d; }
@@ -689,6 +691,9 @@ a.axe-chip.mot-cle:hover { text-decoration: underline; text-underline-offset: 2p
     .header-title p { display: none; }
     .header-controls a.header-btn { display: none; }
     .header-btn { height: 40px; min-width: 40px; }
+    /* Bandeau étroit : le code de la langue seul, sans le globe. */
+    .header-btn.header-langue { padding: 0 0.5rem; }
+    .header-btn.header-langue svg { display: none; }
     /* Sur téléphone, le libellé court garde le bouton sur la ligne du logo. */
     .proposer-long { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
     .proposer-court { display: inline; }

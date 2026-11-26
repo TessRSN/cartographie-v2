@@ -8,6 +8,9 @@
     <meta name="robots" content="noindex, nofollow">
     <link rel="canonical" href="/">
     <meta property="og:type" content="website">
+    <!-- Une seule adresse par page : servie en français, repassée en anglais par le navigateur si c'est la langue retenue. -->
+    <meta property="og:locale" content="fr_CA">
+    <meta property="og:locale:alternate" content="en_CA">
     <meta property="og:title" content="Cartographie des ressources en santé numérique | RSN">
     <meta property="og:description" content="Jeux de données, catalogues, plateformes, logiciels et services en santé numérique ouverts aux équipes du Québec.">
     <script type="application/ld+json" id="donneesStructurees">{"@context":"https://schema.org","@type":"WebSite","name":"Cartographie des ressources en santé numérique","publisher":{"@type":"Organization","name":"Réseau santé numérique"}}</script>
@@ -50,6 +53,12 @@
         <a class="header-btn" href="https://bottin.rsn.quebec/" target="_blank" rel="noopener" data-texte-titre="siteBottin" title="Ouvrir le bottin des membres du réseau"><span data-texte="pied.bottin">Bottin des membres</span>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17L17 7M9 7h8v8"/></svg>
         </a>
+        <!-- Bouton de langue : il montre la langue vers laquelle on va (« EN » sur la page française), comme le bottin.
+             Son libellé est écrit dans cette langue, d'où l'attribut lang. -->
+        <button type="button" class="header-btn header-langue" id="boutonLangue" lang="en" aria-label="Switch to English" title="Switch to English">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+            <span id="codeLangue" aria-hidden="true">EN</span>
+        </button>
         <!-- L'icône montre le mode vers lequel on bascule : lune en mode clair, soleil en mode sombre. -->
         <button type="button" class="header-btn" id="boutonTheme" aria-label="Passer au mode sombre">
             <svg id="iconeSoleil" class="hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
