@@ -507,7 +507,7 @@ test('poserTextes : textes, attributs, langue de la page et bouton de langue', (
   enAnglais(() => T.poserTextes(page));
   assert.equal(page.documentElement.lang, 'en');
   assert.equal(titre.textContent, 'Digital Health Resource Map');
-  assert.deepEqual(champ.attributs, { placeholder: 'Search for a resource, a topic, a lead organization…', 'aria-label': 'Search for a resource' });
+  assert.deepEqual(champ.attributs, { placeholder: 'Search resources, topics, lead organizations…', 'aria-label': 'Search for a resource' });
   assert.deepEqual(logo.attributs, { alt: 'RSN logo', title: 'Open the Digital Health Network website' });
   assert.deepEqual([code.textContent, bouton.attributs.lang, bouton.attributs['aria-label'], bouton.title], ['FR', 'fr', 'Passer au français', 'Passer au français']);
   assert.deepEqual([inconnu.textContent, fonction.textContent], ['inchangé', 'inchangé']);
