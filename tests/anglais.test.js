@@ -404,8 +404,8 @@ test('carte de fiche : libellés anglais, valeurs et liens inchangés', () => {
 const fs = require('node:fs');
 const path = require('node:path');
 const lirePublic = (...morceaux) => fs.readFileSync(path.join(__dirname, '..', 'public', ...morceaux), 'utf8');
-const PAGES_PUBLIQUES = ['gabarit.html'];
-const SCRIPTS_PUBLICS = ['app.js', 'fiche.js', 'carte.js', 'graphe.js'];
+const PAGES_PUBLIQUES = ['gabarit.html', 'proposer.html'];
+const SCRIPTS_PUBLICS = ['app.js', 'fiche.js', 'carte.js', 'graphe.js', 'proposer.js'];
 // Le code sans ses commentaires : un commentaire peut nommer TEXTES, pas le code.
 const sansCommentaires = (source) => source.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').map((ligne) => ligne.replace(/(^|\s)\/\/.*$/, '')).join('\n');
 

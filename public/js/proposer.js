@@ -2,11 +2,18 @@
  * Page /proposer : formulaire de proposition d'une ressource ou d'une modification.
  * Ouverte par un lien reçu par courriel (?jeton=…). La saisie est gardée dans le navigateur
  * jusqu'à l'envoi, pour survivre à un rechargement ou à un lien expiré.
+ * La page suit la langue du site (français par défaut, « rsn-lang » dans le navigateur, « ?lang= »
+ * dans l'adresse) et l'annonce au serveur, qui répond dans cette langue. Le bouton du bandeau change
+ * de langue sans recharger : l'étape, la saisie et les erreurs sont gardées.
  */
 (function () {
 'use strict';
 
-const T = TEXTES.contribuer;
+// La langue est lue avant tout affichage. T : les textes du formulaire dans la langue courante,
+// relus à chaque changement de langue (jamais le jeu français lu directement).
+amorcerLangue(window);
+let jeu = textes();
+let T = jeu.contribuer;
 const e = echapper;
 const { CHAMPS, OBLIGATOIRES, nettoyer, estVide, egales } = window.Champs;
 const PAR_CLE = Object.fromEntries(CHAMPS.map((c) => [c.cle, c]));
@@ -34,6 +41,10 @@ const PROPRES = {
 // Les types qui ouvrent chaque groupe de détails.
 const TYPES_PROPRES = { donnees: ['jeu', 'catalogue'], logiciel: ['logiciel'] };
 const CHAMPS_RSN = ['nom', 'lien', 'description'];
+
+// Ce qui est à l'écran, pour le redessiner dans l'autre langue : { dessiner } (un écran annexe) ou
+// { formulaire: true }. null tant que la page charge.
+let ecran = null;
 
 const etat = {
   donnees: null, genre: null, etape: 0, valeurs: {}, porteursNouveaux: {},
@@ -141,7 +152,8 @@ function htmlChamp(cle) {
     return `<div class="${classe} coche" data-champ="${cle}"><label class="f-case"><input type="checkbox" id="${id}" data-cle="${cle}" ${v ? 'checked' : ''}>${e(t.libelle)}</label>${pied}</div>`;
   }
   if (champ.saisie === 'choixMultiples') {
-    const cases = options.map((o) => `<label class="f-case"><input type="checkbox" data-cle="${cle}" data-option="${e(o)}" ${(v || []).includes(o) ? 'checked' : ''}>${e(o)}</label>`).join('');
+    // La case garde la valeur française (c'est elle qui part au serveur) ; son libellé suit la langue.
+    const cases = options.map((o) => `<label class="f-case"><input type="checkbox" data-cle="${cle}" data-option="${e(o)}" ${(v || []).includes(o) ? 'checked' : ''}>${e(libelleDe(cle, o))}</label>`).join('');
     return `<fieldset class="${classe}" data-champ="${cle}"><legend>${e(t.libelle)}${oblig}</legend>${aide}<div class="f-cases">${cases}</div>${pied}</fieldset>`;
   }
   if (champ.saisie === 'listeOuverte') {
@@ -156,7 +168,7 @@ function htmlChamp(cle) {
   let controle;
   if (champ.saisie === 'choix') {
     const choix = options.includes(v) || !v ? options : [v, ...options];
-    controle = `<select id="${id}" data-cle="${cle}" ${decrit}><option value="">${e(T.choisir)}</option>${choix.map((o) => `<option value="${e(o)}" ${o === v ? 'selected' : ''}>${e(o)}</option>`).join('')}</select>`;
+    controle = `<select id="${id}" data-cle="${cle}" ${decrit}><option value="">${e(T.choisir)}</option>${choix.map((o) => `<option value="${e(o)}" ${o === v ? 'selected' : ''}>${e(libelleDe(cle, o))}</option>`).join('')}</select>`;
   } else if (champ.saisie === 'long' || (champ.saisie === 'texte' && champ.max >= 300)) {
     controle = `<textarea id="${id}" data-cle="${cle}" maxlength="${champ.max}" class="${cle === 'description' ? '' : 'court'}" ${decrit}>${e(v || '')}</textarea>`;
   } else {
@@ -181,7 +193,7 @@ function htmlType() {
     const t = T.types[cle];
     const choisi = etat.genre !== 'rsn' && etat.valeurs.typePrincipal === libelle;
     return `<button type="button" class="f-type" role="radio" aria-checked="${choisi}" data-type="${e(libelle)}" style="--type: var(--type-${cle}); --type-sur: var(--type-${cle}-sur)">
-      ${puceType(cle)}<span><strong>${e(libelle)}</strong><span class="def">${e(t.definition)}</span><span class="ex">${e(T.exemples)} : ${e(t.exemples.join(', '))}.</span></span></button>`;
+      ${puceType(cle)}<span><strong>${e(libelleDe('type', libelle))}</strong><span class="def">${e(t.definition)}</span><span class="ex">${e(T.exemples)}${e(jeu.deuxPoints)}${e(t.exemples.join(', '))}.</span></span></button>`;
   }).join('');
   return `<p class="f-avis">${e(T.regle)}</p>
     <p class="f-question" id="questionType">${e(T.questionType)}</p>
@@ -191,15 +203,28 @@ function htmlType() {
     <p class="champ"><span class="erreur" role="alert">${e(etat.erreurs.typePrincipal || '')}</span></p>`;
 }
 
-// Le texte de la case à cocher : celui que le serveur donne (réglé dans le panneau), sinon celui du code.
+// Le texte de la case à cocher : celui que le serveur donne (réglé dans le panneau) dans la langue
+// de la page, sinon celui du code. Sans version anglaise du serveur : le texte anglais d'origine, jamais le français.
 function texteConditions() {
   const texte = etat.donnees && etat.donnees.conditions;
-  return typeof texte === 'string' && texte.trim() ? texte : T.conditions;
+  const anglais = etat.donnees && etat.donnees.conditionsEn;
+  const choisi = langueCourante() === 'en' ? anglais : texte;
+  return typeof choisi === 'string' && choisi.trim() ? choisi : T.conditions;
+}
+// Un message à montrer, gardé sous une forme qui se redit dans l'autre langue :
+// { cle } : un texte du formulaire ; { versions: { fr, en }, cle } : un message de l'équipe donné
+// par le serveur dans les deux langues, avec le texte de la page s'il manque.
+function dire(message) {
+  if (!message) return '';
+  const version = message.versions && message.versions[langueCourante()];
+  if (typeof version === 'string' && version.trim()) return version;
+  return message.cle ? T[message.cle] : '';
 }
 // Le serveur dit que les contributions sont fermées (ou momentanément indisponibles) : son message, sinon celui du code.
 function messageDeFermeture(statut, corps) {
   if ((statut !== 403 && statut !== 503) || !corps || !/^contributions-/.test(String(corps.code || ''))) return null;
-  return typeof corps.erreur === 'string' && corps.erreur.trim() ? corps.erreur : (statut === 503 ? T.indisponibles : T.fermees);
+  const versions = corps.messages && typeof corps.messages === 'object' ? corps.messages : { [langueCourante()]: corps.erreur };
+  return { versions, cle: statut === 503 ? 'indisponibles' : 'fermees' };
 }
 
 function htmlVous() {
@@ -214,6 +239,7 @@ function htmlVous() {
 }
 
 function afficher({ haut = false } = {}) {
+  ecran = { formulaire: true };
   const liste = etapes();
   etat.etape = Math.min(etat.etape, liste.length - 1);
   const nom = liste[etat.etape];
@@ -225,7 +251,7 @@ function afficher({ haut = false } = {}) {
   else if (nom === 'commun') corps = GROUPES.map(([groupe, cles]) => htmlGroupe(T.groupes[groupe], cles.filter((cle) => etat.genre === 'modification' || cle !== 'typePrincipal'))).join('');
   else corps = sectionsPropres().map((section) => htmlGroupe(T.groupes[section], PROPRES[section])).join('');
 
-  const avis = etat.avis ? `<p class="f-avis ${etat.avis.sorte}" role="alert">${e(etat.avis.texte)}</p>` : '';
+  const avis = etat.avis ? `<p class="f-avis ${etat.avis.sorte}" role="alert">${e(dire(etat.avis.message))}</p>` : '';
   racine.innerHTML = `<form class="f-carte" id="formulaire" novalidate>
     <h2 class="f-titre">${e(fiche ? T.titreModification(fiche.nom) : T.titreNouvelle)}</h2>
     <p class="f-intro">${e(T.intro)}</p>
@@ -321,41 +347,45 @@ function valeursAEnvoyer() {
   return valeurs;
 }
 
+// « Obligatoire. » sous la case des conditions.
+function erreurConditions() { return T.obligatoire.replace(/^./, (c) => c.toUpperCase()) + '.'; }
+
 async function envoyer() {
   etat.erreurs = {};
-  if (!etat.conditions) { etat.erreurs.conditions = TEXTES.contribuer.obligatoire.replace(/^./, (c) => c.toUpperCase()) + '.'; return afficher(); }
+  if (!etat.conditions) { etat.erreurs.conditions = erreurConditions(); return afficher(); }
   const valeurs = valeursAEnvoyer();
   const logoFichier = etat.logoFichier && etat.genre !== 'rsn' ? { nom: etat.logoFichier.nom, donnees: etat.logoFichier.donnees } : undefined;
-  if (etat.donnees.fiche && !Object.keys(valeurs).length && !logoFichier) { etat.avis = { sorte: 'alerte', texte: T.aucunChangement }; return afficher({ haut: true }); }
+  if (etat.donnees.fiche && !Object.keys(valeurs).length && !logoFichier) { etat.avis = { sorte: 'alerte', message: { cle: 'aucunChangement' } }; return afficher({ haut: true }); }
   etat.envoi = true; etat.avis = null; afficher();
   let reponse; let corps = {};
   try {
     reponse = await fetch('/api/proposition', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ jeton, genre: etat.genre, valeurs, logoFichier, porteursNouveaux: etat.porteursNouveaux, nomProposant: etat.nomProposant, lienAvecRessource: etat.genre === 'rsn' ? 'aucun' : etat.lienAvecRessource, conditions: true }),
+      body: JSON.stringify({ jeton, genre: etat.genre, valeurs, logoFichier, porteursNouveaux: etat.porteursNouveaux, nomProposant: etat.nomProposant, lienAvecRessource: etat.genre === 'rsn' ? 'aucun' : etat.lienAvecRessource, conditions: true, langue: langueCourante() }),
     });
     corps = await reponse.json().catch(() => ({}));
   } catch (err) { reponse = null; }
   etat.envoi = false;
   if (reponse && reponse.ok) { oublier(); return afficherMerci(corps.approuvee); }
-  if (reponse && reponse.status === 401) return afficherDemandeDeLien(T.lienExpire);
-  if (reponse && reponse.status === 410) return afficherMessage(T.ficheIntrouvable);
+  if (reponse && reponse.status === 401) return afficherDemandeDeLien({ cle: 'lienExpire' });
+  if (reponse && reponse.status === 410) return afficherMessage({ cle: 'ficheIntrouvable' });
   // Contributions fermées entre-temps : le message de l'équipe, et la saisie reste gardée dans ce navigateur.
   const ferme = reponse ? messageDeFermeture(reponse.status, corps) : null;
-  if (ferme) { etat.avis = { sorte: 'alerte', texte: ferme }; return afficher({ haut: true }); }
+  if (ferme) { etat.avis = { sorte: 'alerte', message: ferme }; return afficher({ haut: true }); }
   if (reponse && reponse.status === 400 && corps.erreurs) {
     etat.erreurs = corps.erreurs;
     const liste = etapes();
     const fautive = liste.findIndex((nom) => champsDeLEtape(nom).some((cle) => corps.erreurs[cle]));
     if (fautive >= 0) etat.etape = fautive;
-    etat.avis = { sorte: 'erreur', texte: T.erreursEnHaut };
-  } else if (reponse && reponse.status === 400 && corps.code === 'aucun-changement') etat.avis = { sorte: 'alerte', texte: T.aucunChangement };
-  else etat.avis = { sorte: 'erreur', texte: T.indisponible };
+    etat.avis = { sorte: 'erreur', message: { cle: 'erreursEnHaut' } };
+  } else if (reponse && reponse.status === 400 && corps.code === 'aucun-changement') etat.avis = { sorte: 'alerte', message: { cle: 'aucunChangement' } };
+  else etat.avis = { sorte: 'erreur', message: { cle: 'indisponible' } };
   afficher({ haut: true });
 }
 
 // ─── Écrans annexes ───
 function afficherMerci(approuvee) {
+  ecran = { dessiner: () => afficherMerci(approuvee) };
   racine.innerHTML = `<div class="f-carte f-merci">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M8 12.5l3 3 5-6"/></svg>
     <h2 class="f-titre">${e(T.merciTitre)}</h2><p>${e(approuvee ? T.merciApprouvee : T.merci)}</p>
@@ -363,17 +393,36 @@ function afficherMerci(approuvee) {
   window.scrollTo({ top: 0 });
 }
 
-function afficherMessage(texte) {
-  racine.innerHTML = `<div class="f-carte"><p class="f-avis alerte" role="alert">${e(texte)}</p>
+// message : voir dire().
+function afficherMessage(message) {
+  ecran = { dessiner: () => afficherMessage(message) };
+  racine.innerHTML = `<div class="f-carte"><p class="f-avis alerte" role="alert">${e(dire(message))}</p>
     <div class="f-actions"><a class="f-bouton principal" href="/">${e(T.retourCarte)}</a></div>${htmlQuestion()}</div>`;
 }
 
+// Le service ne répond pas au chargement du formulaire.
+function afficherPanne() {
+  ecran = { dessiner: afficherPanne };
+  racine.innerHTML = `<div class="f-carte"><p class="f-avis erreur">${e(T.indisponible)}</p></div>`;
+}
+
+// Le lien vient de partir.
+function afficherLienEnvoye() {
+  ecran = { dessiner: afficherLienEnvoye };
+  racine.innerHTML = `<div class="f-carte f-merci"><h2 class="f-titre">${e(T.lienTitre)}</h2><p>${e(T.lienEnvoye)}</p><a class="f-bouton" href="/">${e(T.retourCarte)}</a></div>`;
+}
+
+// message : null, ou { cle } (le lien a expiré).
 function afficherDemandeDeLien(message) {
   const adresse = adresseVisee();
+  // Redessiné au changement de langue : l'adresse déjà écrite reste dans le champ.
+  const redessin = !!ecran && ecran.demandeDeLien === true;
+  const dejaEcrit = redessin ? ((document.getElementById('courrielLien') || {}).value || '') : '';
+  ecran = { dessiner: () => afficherDemandeDeLien(message), demandeDeLien: true };
   racine.innerHTML = `<form class="f-carte" id="demandeLien" novalidate>
     <h2 class="f-titre">${e(T.lienTitre)}</h2>
-    ${message ? `<p class="f-avis alerte">${e(message)}</p>` : `<p class="f-intro">${e(T.lienIntro)}</p>`}
-    <div class="champ"><label for="courrielLien">${e(T.courriel)}</label><input type="email" id="courrielLien" maxlength="254" autocomplete="email" required>
+    ${message ? `<p class="f-avis alerte">${e(dire(message))}</p>` : `<p class="f-intro">${e(T.lienIntro)}</p>`}
+    <div class="champ"><label for="courrielLien">${e(T.courriel)}</label><input type="email" id="courrielLien" maxlength="254" autocomplete="email" value="${e(dejaEcrit)}" required>
       <p class="erreur" id="erreurLien" role="alert"></p></div>
     <div class="f-piege" aria-hidden="true"><label>Laisser ce champ vide<input type="text" id="siteLien" name="rsn-verification" tabindex="-1" autocomplete="off"></label></div>
     <div class="f-actions"><a class="f-bouton" href="/">${e(T.retourCarte)}</a><button type="submit" class="f-bouton principal droite">${e(T.recevoir)}</button></div>${htmlQuestion()}</form>`;
@@ -388,13 +437,13 @@ function afficherDemandeDeLien(message) {
     try {
       const reponse = await fetch('/api/lien', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ courriel, but: adresse ? 'modifier' : 'proposer', adresse: adresse || undefined, site: document.getElementById('siteLien').value }),
+        body: JSON.stringify({ courriel, but: adresse ? 'modifier' : 'proposer', adresse: adresse || undefined, site: document.getElementById('siteLien').value, langue: langueCourante() }),
       });
       ok = reponse.ok;
       if (!ok) ferme = messageDeFermeture(reponse.status, await reponse.json().catch(() => ({})));
     } catch (err) { ok = false; }
     if (ferme) return afficherMessage(ferme);
-    if (ok) racine.innerHTML = `<div class="f-carte f-merci"><h2 class="f-titre">${e(T.lienTitre)}</h2><p>${e(T.lienEnvoye)}</p><a class="f-bouton" href="/">${e(T.retourCarte)}</a></div>`;
+    if (ok) afficherLienEnvoye();
     else { bouton.disabled = false; erreur.textContent = T.indisponible; }
   });
 }
@@ -445,7 +494,7 @@ racine.addEventListener('submit', (evenement) => {
   for (const entree of racine.querySelectorAll('[data-ajout]')) if (entree.value.trim()) ajouterValeur(entree.dataset.ajout);
   if (nom === 'type' && etat.genre !== 'rsn' && !etat.valeurs.typePrincipal) { etat.erreurs = { typePrincipal: T.questionType }; return afficher(); }
   if (!validerEtape(nom)) {
-    etat.avis = { sorte: 'erreur', texte: T.erreursEnHaut };
+    etat.avis = { sorte: 'erreur', message: { cle: 'erreursEnHaut' } };
     return afficher();
   }
   etat.avis = null;
@@ -454,11 +503,77 @@ racine.addEventListener('submit', (evenement) => {
 });
 
 // ─── Mode clair ou sombre ───
+// Le libellé du bouton dit le mode vers lequel on bascule, dans la langue courante.
+function majTheme() {
+  const sombre = document.documentElement.getAttribute('data-theme') === 'dark';
+  const libelle = sombre ? jeu.theme.clair : jeu.theme.sombre;
+  const bouton = document.getElementById('boutonTheme');
+  bouton.setAttribute('aria-label', libelle);
+  bouton.title = libelle;
+}
 document.getElementById('boutonTheme').addEventListener('click', () => {
   const sombre = document.documentElement.getAttribute('data-theme') === 'dark';
   document.documentElement.setAttribute('data-theme', sombre ? 'light' : 'dark');
   try { localStorage.setItem('rsn-theme', sombre ? 'light' : 'dark'); } catch (err) { /* sans mémoire */ }
+  majTheme();
 });
+
+// ─── Langue ───
+// Le titre de l'onglet : la fiche modifiée, sinon « Proposer une ressource ».
+function titreDeLaPage() {
+  const fiche = etat.donnees && etat.donnees.fiche;
+  return `${fiche ? T.titreModification(fiche.nom) : T.titreNouvelle} | ${jeu.nomSite}`;
+}
+// Les textes du bandeau (data-texte*), l'attribut lang, le bouton de langue, le bouton de mode et le titre de l'onglet.
+function poserLesTextes() {
+  poserTextes(document);
+  majTheme();
+  document.title = titreDeLaPage();
+}
+// Une erreur déjà affichée, redite dans la nouvelle langue : le même texte, retrouvé par sa place dans l'ancien jeu.
+function redire(texte, ancien) {
+  const paires = [[ancien.contribuer, jeu.contribuer], [ancien.serveur, jeu.serveur], [ancien.serveur.image, jeu.serveur.image]];
+  for (const [avant, apres] of paires) {
+    for (const cle of Object.keys(avant)) if (avant[cle] === texte && typeof apres[cle] === 'string') return apres[cle];
+  }
+  return texte;
+}
+// Les erreurs de l'étape affichée, dans la nouvelle langue : celles des champs sont recalculées par
+// la page (un champ corrigé depuis perd son erreur) ; les autres (conditions, type à choisir, image) sont redites.
+function redireErreurs(ancien) {
+  const avant = etat.erreurs;
+  if (!Object.keys(avant).length) return;
+  const nom = etapes()[Math.min(etat.etape, etapes().length - 1)];
+  validerEtape(nom);
+  if (avant.conditions) etat.erreurs.conditions = erreurConditions();
+  for (const cle of ['typePrincipal', 'logo']) {
+    if (avant[cle] && !etat.erreurs[cle] && (cle === 'logo' || nom === 'type')) etat.erreurs[cle] = redire(avant[cle], ancien);
+  }
+}
+// Passe toute la page dans la langue courante, sans la recharger : l'étape, la saisie (y compris ce
+// qui est écrit dans une liste sans être encore ajouté) et les erreurs sont gardées.
+function appliquerLangue() {
+  const ancien = jeu;
+  jeu = textes();
+  T = jeu.contribuer;
+  poserLesTextes();
+  if (!ecran) return;
+  if (!ecran.formulaire) { ecran.dessiner(); return; }
+  redireErreurs(ancien);
+  const enAttente = [...racine.querySelectorAll('[data-ajout]')].map((entree) => [entree.dataset.ajout, entree.value]);
+  afficher();
+  for (const [cle, valeur] of enAttente) { const entree = document.getElementById(`c-${cle}`); if (entree && valeur) entree.value = valeur; }
+}
+document.getElementById('boutonLangue').addEventListener('click', () => {
+  changerDeLangue(window, langueCourante() === 'en' ? 'fr' : 'en');
+  appliquerLangue();
+});
+// Retour sur la page par le bouton Précédent : la langue a pu changer sur le site entre-temps.
+window.addEventListener('pageshow', () => {
+  const autre = langueAReprendre(window);
+  if (autre) { changerDeLangue(window, autre); appliquerLangue(); }
+});
+poserLesTextes();
 
 // ─── Départ ───
 (async function demarrer() {
@@ -467,30 +582,29 @@ document.getElementById('boutonTheme').addEventListener('click', () => {
     try {
       const reponse = await fetch('/api/proposition?etat=1');
       const public_ = reponse.ok ? await reponse.json().catch(() => null) : null;
-      if (public_ && public_.ouvertes === false && typeof public_.message === 'string' && public_.message.trim()) return afficherMessage(public_.message);
+      // Le message de l'équipe arrive dans les deux langues : il suit un changement de langue.
+      if (public_ && public_.ouvertes === false && typeof public_.message === 'string' && public_.message.trim()) return afficherMessage({ versions: { fr: public_.message, en: public_.messageEn }, cle: 'fermees' });
     } catch (err) { /* état illisible : la demande de lien s'affiche, le serveur tranchera */ }
     return afficherDemandeDeLien(null);
   }
   let reponse; let corps = {};
   try {
-    reponse = await fetch(`/api/proposition?jeton=${encodeURIComponent(jeton)}`);
+    // La page annonce sa langue : un refus ou une panne reviennent dans cette langue.
+    reponse = await fetch(`/api/proposition?jeton=${encodeURIComponent(jeton)}&langue=${langueCourante()}`);
     corps = await reponse.json().catch(() => ({}));
   } catch (err) { reponse = null; }
   // Contributions fermées par l'équipe : son message, à la place du formulaire.
   const ferme = reponse ? messageDeFermeture(reponse.status, corps) : null;
   if (ferme) return afficherMessage(ferme);
   if (!reponse || (!reponse.ok && reponse.status !== 401 && reponse.status !== 410)) {
-    racine.innerHTML = `<div class="f-carte"><p class="f-avis erreur">${e(T.indisponible)}</p></div>`;
-    return;
+    return afficherPanne();
   }
-  if (reponse.status === 401) return afficherDemandeDeLien(T.lienExpire);
-  if (reponse.status === 410) return afficherMessage(T.ficheIntrouvable);
+  if (reponse.status === 401) return afficherDemandeDeLien({ cle: 'lienExpire' });
+  if (reponse.status === 410) return afficherMessage({ cle: 'ficheIntrouvable' });
   etat.donnees = corps;
   etat.genre = corps.genre;
-  if (corps.fiche) {
-    etat.valeurs = JSON.parse(JSON.stringify(corps.fiche.valeurs));
-    document.title = `${T.titreModification(corps.fiche.nom)} | Cartographie du RSN`;
-  }
+  if (corps.fiche) etat.valeurs = JSON.parse(JSON.stringify(corps.fiche.valeurs));
+  document.title = titreDeLaPage();
   reprendre();
   afficher();
 })();
