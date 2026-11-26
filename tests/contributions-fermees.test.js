@@ -6,7 +6,7 @@ const exportApi = require('../api/export');
 const { signer } = require('../lib/jetons');
 const { creerReglages, COLONNES } = require('../lib/reglages');
 const { ORIGINE } = require('../lib/reglages-site');
-const { TEXTES } = require('../public/js/texte.js');
+const { TEXTES, TEXTES_EN } = require('../public/js/texte.js');
 const { fauxNotion } = require('./aides/faux-notion');
 
 const secret = 'secret-d-essai';
@@ -81,7 +81,7 @@ test('sans base « Réglages », sans socle ou sans réglage : tout marche comme
     assert.deepEqual([f.code, f.corps.conditions], [200, ORIGINE.conditions]);
     assert.equal((await b.proposer(ENVOI(jeton('proposer', { courriel: 'pat@exemple.org' })))).code, 200);
     assert.equal(b.de('creerProposition').length, 1);
-    assert.deepEqual((await b.lireFormulaire({ etat: '1' })).corps, { ouvertes: true, message: null, conditions: ORIGINE.conditions });
+    assert.deepEqual((await b.lireFormulaire({ etat: '1' })).corps, { ouvertes: true, message: null, messageEn: null, conditions: ORIGINE.conditions, conditionsEn: ORIGINE.conditionsEn });
   }
   // Sans la base, Notion n'est jamais appelé pour les réglages.
   const sans = banc({ env: { ...ENV, NOTION_DB_REGLAGES: undefined } });
@@ -109,7 +109,7 @@ test('/api/lien : fermé, plus de lien pour proposer ni pour modifier, avec le m
   const b = banc({ reglages: FERME });
   for (const corps of [{ courriel: 'pat@exemple.org', but: 'proposer' }, { courriel: 'pat@exemple.org', but: 'modifier', adresse: 'cohorte-x' }]) {
     const res = await b.lien(corps);
-    assert.deepEqual([res.code, res.corps], [403, { code: 'contributions-fermees', erreur: 'De retour en janvier.' }]);
+    assert.deepEqual([res.code, res.corps], [403, { code: 'contributions-fermees', erreur: 'De retour en janvier.', messages: { fr: 'De retour en janvier.', en: ORIGINE.messageFermeEn } }]);
     assert.equal(res.entetes['Cache-Control'], 'no-store');
   }
   assert.equal(b.de('lienProposer').length, 0);
@@ -125,13 +125,13 @@ test('/api/proposition : fermé, le formulaire reçoit le message, et un envoi e
   const b = banc({ reglages: FERME });
   const j = jeton('proposer', { courriel: 'pat@exemple.org' });
   const lu = await b.lireFormulaire({ jeton: j });
-  assert.deepEqual([lu.code, lu.corps], [403, { code: 'contributions-fermees', erreur: 'De retour en janvier.' }]);
+  assert.deepEqual([lu.code, lu.corps], [403, { code: 'contributions-fermees', erreur: 'De retour en janvier.', messages: { fr: 'De retour en janvier.', en: ORIGINE.messageFermeEn } }]);
   const envoye = await b.proposer(ENVOI(j));
-  assert.deepEqual([envoye.code, envoye.corps], [403, { code: 'contributions-fermees', erreur: 'De retour en janvier.' }]);
+  assert.deepEqual([envoye.code, envoye.corps], [403, { code: 'contributions-fermees', erreur: 'De retour en janvier.', messages: { fr: 'De retour en janvier.', en: ORIGINE.messageFermeEn } }]);
   assert.equal(b.de('creerProposition').length, 0);
   assert.equal(b.de('consommerJeton').length, 0);
   assert.equal(b.de('propositionRecue').length, 0);
-  assert.deepEqual((await b.lireFormulaire({ etat: '1' })).corps, { ouvertes: false, message: 'De retour en janvier.', conditions: ORIGINE.conditions });
+  assert.deepEqual((await b.lireFormulaire({ etat: '1' })).corps, { ouvertes: false, message: 'De retour en janvier.', messageEn: ORIGINE.messageFermeEn, conditions: ORIGINE.conditions, conditionsEn: ORIGINE.conditionsEn });
 });
 
 test('le formulaire lit le texte des conditions du serveur', async () => {
@@ -159,7 +159,7 @@ test('réglage illisible, ou base en panne sans rien de connu : rien ne s\'ouvre
     assert.deepEqual(e.corps.ressources, [{ nom: 'A' }], 'les fiches sont servies quand même');
     assert.equal(e.entetes['Cache-Control'], 'no-store', 'une réponse de précaution n\'est gardée nulle part');
     const l = await b.lien({ courriel: 'pat@exemple.org', but: 'proposer' });
-    assert.deepEqual([l.code, l.corps], [503, { code: 'contributions-indisponibles', erreur: TEXTES.contribuer.indisponibles }]);
+    assert.deepEqual([l.code, l.corps], [503, { code: 'contributions-indisponibles', erreur: TEXTES.contribuer.indisponibles, messages: { fr: TEXTES.contribuer.indisponibles, en: TEXTES_EN.contribuer.indisponibles } }]);
     assert.equal(b.de('lienProposer').length, 0);
     const p = await b.proposer(ENVOI(jeton('proposer', { courriel: 'pat@exemple.org' })));
     assert.equal(p.code, 503);

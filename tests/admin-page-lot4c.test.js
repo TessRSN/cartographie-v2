@@ -85,7 +85,7 @@ test('écran Réglages, Administration : l\'état, les textes et le bloc « Fix�
 test('écran Réglages : enregistrer n\'envoie que ce qui a changé, avec la date vue pour chacun, puis l\'écran montre ce que le serveur a gardé', async () => {
   const p = await page({ reponses: {
     reglages: () => ({ code: 200, donnees: vueReglages() }),
-    'enregistrer-reglages': (corps) => ({ code: 200, donnees: { ok: true, change: { contributions: 'fermees', messageFerme: true, conditions: false }, reglages: {
+    'enregistrer-reglages': (corps) => ({ code: 200, donnees: { ok: true, change: { contributions: 'fermees', messageFerme: true, conditions: false, messageFermeEn: false, conditionsEn: false }, reglages: {
       ...vueReglages({ contributions: { ouvertes: false, choix: false, source: 'panneau', modifieLe: '2026-11-26T15:00:00.000Z', modifiePar: 'Tess Berthier' }, messageFerme: { texte: corps.messageFerme, origine: TEXTES.contribuer.fermees, modifie: true, ecarte: false, modifieLe: null, modifiePar: null } }),
       installation: undefined, sauvegardes: undefined,
     } } }),

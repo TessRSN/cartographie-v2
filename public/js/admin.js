@@ -60,7 +60,7 @@ const etat = {
   courriels: null,      // dernière lecture de l'écran Courriels : { reglages, essai, service, courriels }
   co: courrielsNeufs(), // écran Courriels : le courriel choisi, les textes en cours d'écriture, le geste en cours, la confirmation
   reglages: null,       // dernière lecture de l'écran Réglages : { reglages, contributions, messageFerme, conditions, limites, installation, sauvegardes }
-  rg: reglagesNeufs(),  // écran Réglages : ce qui est en cours d'écriture ({ ouvertes, messageFerme, conditions }), les erreurs, l'envoi en cours
+  rg: reglagesNeufs(),  // écran Réglages : ce qui est en cours d'écriture ({ ouvertes, messageFerme, conditions, et leurs versions anglaises }), les erreurs, l'envoi en cours
   copies: null,         // dernière lecture de l'écran Sauvegardes : { actives, copies (chacune avec « changements »), jour, semaines }
   sv: { enCours: null }, // écran Sauvegardes : le geste en cours (« faire », ou « telecharger:<id> »)
 };
@@ -2369,14 +2369,21 @@ function reglerEssai(cible) {
 const RG = T.reglages;
 // Modifier demande le rôle Administration et la base « Réglages ».
 const reglable = () => administre() && !!etat.reglages && etat.reglages.reglages.actifs;
+// La version anglaise d'un texte, telle que le serveur la donne ; rien si le serveur ne la connaît pas encore.
+const SANS_ANGLAIS = { texte: '', origine: '', modifie: false, ecarte: false, modifieLe: null, modifiePar: null };
+const anglaisDe = (d, cle) => d[cle] || SANS_ANGLAIS;
 // Ce que le formulaire montre au départ, d'après le serveur. Le message vide veut dire « le message d'origine ».
-const departReglages = (d) => ({ ouvertes: d.contributions.choix, messageFerme: d.messageFerme.modifie ? d.messageFerme.texte : '', conditions: d.conditions.texte });
+// Les deux textes ont une version anglaise (messageFermeEn, conditionsEn), montrée quand le site est en anglais.
+const departReglages = (d) => ({
+  ouvertes: d.contributions.choix, messageFerme: d.messageFerme.modifie ? d.messageFerme.texte : '', conditions: d.conditions.texte,
+  messageFermeEn: anglaisDe(d, 'messageFermeEn').modifie ? anglaisDe(d, 'messageFermeEn').texte : '', conditionsEn: anglaisDe(d, 'conditionsEn').texte,
+});
 const saisieDesReglages = () => etat.rg.brouillon || departReglages(etat.reglages);
 // Vrai si un réglage est en cours d'écriture, sans être enregistré.
 function saisieReglages() {
   if (!etat.reglages || !etat.rg.brouillon) return false;
   const a = etat.rg.brouillon; const b = departReglages(etat.reglages);
-  return a.ouvertes !== b.ouvertes || a.messageFerme !== b.messageFerme || a.conditions !== b.conditions;
+  return CHAMPS_REGLAGES.some((cle) => a[cle] !== b[cle]);
 }
 const pastilleOuiNon = (ok, oui, non) => `<span class="pill ${ok ? 'p-ok' : 'p-warn'}">${e(ok ? oui : non)}</span>`;
 // Une ligne du bloc « Fixé à l'installation ». « valeur » est du HTML déjà échappé.
@@ -2416,6 +2423,9 @@ function corpsReglages() {
   const c = d.contributions;
   const source = c.source === 'panneau' ? C.duPanneau(c.modifiePar, jour(c.modifieLe)) : c.source === 'precaution' ? C.parPrecaution : C.parDefaut;
   const trace = d.conditions.modifie ? RG.modifieLe(jour(d.conditions.modifieLe), d.conditions.modifiePar) : K.estOrigine;
+  // Les versions anglaises : champs marqués lang="en", libellés et aides en français.
+  const messageEn = anglaisDe(d, 'messageFermeEn'); const conditionsEn = anglaisDe(d, 'conditionsEn');
+  const traceEn = conditionsEn.modifie ? RG.modifieLe(jour(conditionsEn.modifieLe), conditionsEn.modifiePar) : K.estOrigineEn;
   return `${tete(boutons)}${avis}
     <div class="sets"><div class="grid" style="gap:1rem">
       <section class="card"><h2>${e(C.titre)}</h2>
@@ -2423,12 +2433,18 @@ function corpsReglages() {
         <p class="small">${e(C.enVigueur)} ${c.ouvertes ? `<span class="pill p-ok">${e(C.ouvertes)}</span>` : `<span class="pill p-warn">${e(C.fermees)}</span>`} ${e(source)} <span class="muted">${e(C.delai)}</span></p>
         <label class="f" for="rgMessage">${e(C.message)}<input type="text" id="rgMessage" maxlength="${Number(d.limites.messageFerme)}" value="${e(s.messageFerme)}" placeholder="${e(d.messageFerme.origine)}" autocomplete="off"${rg.erreurs.messageFerme ? ' aria-invalid="true"' : ''}${lecture}></label>${erreur('messageFerme')}
         <p class="muted small">${e(C.messageAide)} « ${e(d.messageFerme.origine)} »</p>
+        <label class="f" for="rgMessageEn">${e(C.messageEn)}<input type="text" id="rgMessageEn" lang="en" maxlength="${Number(d.limites.messageFerme)}" value="${e(s.messageFermeEn)}" placeholder="${e(messageEn.origine)}" autocomplete="off"${rg.erreurs.messageFermeEn ? ' aria-invalid="true"' : ''}${lecture}></label>${erreur('messageFermeEn')}
+        <p class="muted small">${e(C.messageEnAide)} <span lang="en">“${e(messageEn.origine)}”</span></p>
       </section>
       <section class="card"><h2>${e(K.titre)}</h2>
         ${d.conditions.ecarte ? `<div class="note warn">${e(K.ecarte)}</div>` : ''}
         <label class="f" for="rgConditions">${e(K.libelle)}<textarea class="notes" style="min-height:130px" id="rgConditions" maxlength="${Number(d.limites.conditions)}"${rg.erreurs.conditions ? ' aria-invalid="true"' : ''}${lecture}>${e(s.conditions)}</textarea></label>${erreur('conditions')}
         <p class="muted small">${e(trace)}</p>
         ${m ? `<div class="row"><button type="button" class="btn sm" id="gOrigine" data-act="g-origine"${fige}${s.conditions === d.conditions.origine ? ' hidden' : ''}>${e(K.origine)}</button></div>` : ''}
+        ${conditionsEn.ecarte ? `<div class="note warn">${e(K.ecarteEn)}</div>` : ''}
+        <label class="f" for="rgConditionsEn">${e(K.libelleEn)}<textarea class="notes" style="min-height:130px" id="rgConditionsEn" lang="en" maxlength="${Number(d.limites.conditions)}"${rg.erreurs.conditionsEn ? ' aria-invalid="true"' : ''}${lecture}>${e(s.conditionsEn)}</textarea></label>${erreur('conditionsEn')}
+        <p class="muted small">${e(K.aideEn)} ${e(traceEn)}</p>
+        ${m ? `<div class="row"><button type="button" class="btn sm" id="gOrigineEn" data-act="g-origine-en"${fige}${s.conditionsEn === conditionsEn.origine ? ' hidden' : ''}>${e(K.origineEn)}</button></div>` : ''}
       </section>
     </div><div class="grid" style="gap:1rem">${blocInstallation()}</div></div>`;
 }
@@ -2440,7 +2456,7 @@ function redessinerReglages() {
   const actif = zone.contains(document.activeElement) ? document.activeElement : null;
   const repere = actif ? { id: actif.id, act: actif.dataset.act } : null;
   let curseur = null;
-  try { if (actif && (actif.id === 'rgMessage' || actif.id === 'rgConditions')) curseur = [actif.selectionStart, actif.selectionEnd]; } catch (err) { /* sans position */ }
+  try { if (actif && CHAMP_DE_SAISIE[actif.id]) curseur = [actif.selectionStart, actif.selectionEnd]; } catch (err) { /* sans position */ }
   zone.innerHTML = corpsReglages();
   if (!repere) return;
   const retrouve = [...zone.querySelectorAll('button, input, textarea')].find((x) => !x.disabled && !x.hidden && (repere.id ? x.id === repere.id : x.dataset.act === repere.act));
@@ -2448,10 +2464,13 @@ function redessinerReglages() {
   retrouve.focus({ preventScroll: true });
   try { if (curseur) retrouve.setSelectionRange(curseur[0], curseur[1]); } catch (err) { /* sans position */ }
 }
+// Les zones de saisie de l'écran, et le réglage que chacune écrit.
+const CHAMP_DE_SAISIE = { rgMessage: 'messageFerme', rgMessageEn: 'messageFermeEn', rgConditions: 'conditions', rgConditionsEn: 'conditionsEn' };
 // Chaque frappe est gardée dans l'état, sans redessiner : seuls les boutons suivent.
 function saisirReglage(cible) {
   if (!reglable() || etat.rg.enCours) return;
-  const champ = cible.id === 'rgMessage' ? 'messageFerme' : 'conditions';
+  const champ = CHAMP_DE_SAISIE[cible.id];
+  if (!champ) return;
   etat.rg.brouillon = { ...saisieDesReglages(), [champ]: cible.value };
   // Le message d'erreur d'un champ s'efface dès qu'on le corrige.
   if (etat.rg.erreurs[champ]) {
@@ -2462,6 +2481,7 @@ function saisirReglage(cible) {
   if (!saisieReglages()) etat.rg.brouillon = null;
   const abandon = $('#gAbandon'); if (abandon) abandon.hidden = !saisieReglages();
   const origine = $('#gOrigine'); if (origine) origine.hidden = saisieDesReglages().conditions === etat.reglages.conditions.origine;
+  const origineEn = $('#gOrigineEn'); if (origineEn) origineEn.hidden = saisieDesReglages().conditionsEn === anglaisDe(etat.reglages, 'conditionsEn').origine;
 }
 // L'interrupteur des contributions : il ne part qu'avec « Enregistrer les réglages ».
 function basculerContributions(cible) {
@@ -2473,7 +2493,7 @@ function basculerContributions(cible) {
 }
 // Ce que la personne a changé par rapport à ce que l'écran avait chargé : seul cela part au serveur.
 // Un écran resté ouvert n'écrase donc pas ce qu'une autre personne a réglé entre-temps.
-const CHAMPS_REGLAGES = ['ouvertes', 'messageFerme', 'conditions'];
+const CHAMPS_REGLAGES = ['ouvertes', 'messageFerme', 'conditions', 'messageFermeEn', 'conditionsEn'];
 function reglagesChanges() {
   const s = saisieDesReglages(); const depart = departReglages(etat.reglages);
   const changes = {};
@@ -2525,7 +2545,7 @@ async function enregistrerReglages() {
   if (r.code === 409 && code === 'conflit') return conflitReglages(changes, r.donnees.champs);
   if (code === 'invalide' && r.donnees.erreurs) {
     rg.erreurs = { ...r.donnees.erreurs }; message(RG.aCorriger); redessinerReglages();
-    const fautif = $(rg.erreurs.messageFerme ? '#rgMessage' : rg.erreurs.conditions ? '#rgConditions' : '#rgOuvertes'); if (fautif) fautif.focus();
+    const fautif = $(rg.erreurs.messageFerme ? '#rgMessage' : rg.erreurs.messageFermeEn ? '#rgMessageEn' : rg.erreurs.conditions ? '#rgConditions' : rg.erreurs.conditionsEn ? '#rgConditionsEn' : '#rgOuvertes'); if (fautif) fautif.focus();
     return undefined;
   }
   message(code === 'reglages-absents' ? RG.sansBaseCourt : T.indisponible);
@@ -2541,6 +2561,12 @@ function gesteEcranReglages(act) {
   // Le texte d'origine revient dans la zone de saisie : il n'est enregistré qu'avec « Enregistrer les réglages ».
   if (act === 'g-origine') {
     rg.brouillon = { ...saisieDesReglages(), conditions: etat.reglages.conditions.origine }; delete rg.erreurs.conditions;
+    if (!saisieReglages()) rg.brouillon = null;
+    return redessinerReglages();
+  }
+  // Le même geste pour la version anglaise : le texte anglais d'origine revient dans sa zone de saisie.
+  if (act === 'g-origine-en') {
+    rg.brouillon = { ...saisieDesReglages(), conditionsEn: anglaisDe(etat.reglages, 'conditionsEn').origine }; delete rg.erreurs.conditionsEn;
     if (!saisieReglages()) rg.brouillon = null;
     return redessinerReglages();
   }
@@ -2775,7 +2801,7 @@ document.addEventListener('input', (evenement) => {
   if (cible.id === 'mSubj' || cible.id === 'mBody') return saisirCourriel(cible);
   if (cible.id === 'essaiAdresse') return etat.courriels ? saisirAdresseEssai(cible) : undefined;
   // Écran Réglages : chaque frappe du message ou des conditions est gardée.
-  if (cible.id === 'rgMessage' || cible.id === 'rgConditions') return saisirReglage(cible);
+  if (cible.id === 'rgMessage' || cible.id === 'rgConditions' || cible.id === 'rgMessageEn' || cible.id === 'rgConditionsEn') return saisirReglage(cible);
   // Volet d'un porteur : chaque frappe est gardée, et le repère suit les coordonnées écrites.
   const o = etat.o;
   if (o && o.d) {

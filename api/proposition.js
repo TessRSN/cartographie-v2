@@ -7,19 +7,24 @@
  * Quand l'équipe a fermé les contributions dans le panneau, le formulaire reçoit le message de
  * fermeture (403), à la lecture comme à l'envoi ; le lien n'est pas consommé.
  * Seuls les champs du catalogue ouverts aux proposants entrent et sortent.
+ * La page annonce sa langue (« langue » : 'fr' ou 'en', dans l'adresse d'une lecture ou le corps
+ * d'un envoi) : ce qu'elle montre au public (erreurs de saisie, refus, panne) revient dans cette
+ * langue ; sans elle, en français. Les textes modifiables (conditions, message de fermeture) sont
+ * donnés dans les deux langues, la page choisit. Ce qui va au panneau (titre de la proposition) reste en français.
  */
 const { verifier } = require('../lib/jetons');
 const { valeursDepuisFiche } = require('../lib/notion');
 const { CHAMPS, LIENS_AVEC_RESSOURCE, nettoyer, calculerChangements } = require('../public/js/champs.js');
 const { verifierImage } = require('../lib/images');
-const { ouvertes, origineSure, memeOrigine, corpsDe, dependances, refusPour } = require('../lib/contributions');
+const { ouvertes, origineSure, memeOrigine, corpsDe, langueDe, dependances, refusPour } = require('../lib/contributions');
+const { textes } = require('../public/js/texte.js');
 const { lireEtatPublic } = require('../lib/reglages-site');
 
 const STATUT_ECARTEE = 'Écartée';
 const GENRES = ['nouvelle', 'modification', 'rsn'];
 const PREFIXES = { nouvelle: 'Nouvelle', modification: 'Modification', rsn: 'À remplir' };
 const DU_PROPOSANT = CHAMPS.filter((c) => c.role === 'proposant');
-const expire = (res) => res.status(401).json({ code: 'lien-expire', erreur: "Ce lien n'est plus valable." });
+const expire = (res, S) => res.status(401).json({ code: 'lien-expire', erreur: S.lienExpire });
 
 // Le jeton d'un lien pour proposer ou pour modifier, ou null.
 function lireJeton(jeton, env) {
@@ -52,8 +57,10 @@ function adressesNouvelles(brut, porteurs, existants) {
 function creerGestionnaire(donnees) {
   return async function gestionnaire(req, res) {
     const env = (donnees && donnees.env) || process.env;
-    if (!ouvertes(env)) return res.status(404).json({ erreur: 'Introuvable.' });
-    if (req.method !== 'GET' && req.method !== 'POST') { res.setHeader('Allow', 'GET, POST'); return res.status(405).json({ erreur: 'Méthode non permise.' }); }
+    const langue = langueDe(req);
+    const S = textes(langue).serveur;
+    if (!ouvertes(env)) return res.status(404).json({ erreur: S.introuvable });
+    if (req.method !== 'GET' && req.method !== 'POST') { res.setHeader('Allow', 'GET, POST'); return res.status(405).json({ erreur: S.methode }); }
     res.setHeader('Cache-Control', 'no-store');
     const d = dependances(donnees);
 
@@ -61,18 +68,18 @@ function creerGestionnaire(donnees) {
       // L'état public, réglé dans le panneau : rien d'autre que ce que le formulaire montre.
       const public_ = await lireEtatPublic(d.reglages, env);
       if (req.method === 'GET' && req.query && req.query.etat && !req.query.jeton) {
-        return res.status(200).json({ ouvertes: public_.ouvertes, message: public_.message, conditions: public_.conditions });
+        return res.status(200).json({ ouvertes: public_.ouvertes, message: public_.message, messageEn: public_.messageEn, conditions: public_.conditions, conditionsEn: public_.conditionsEn });
       }
-      const refus = refusPour(public_);
+      const refus = refusPour(public_, langue);
       if (req.method === 'GET') {
         const charge = lireJeton(req.query && req.query.jeton, env);
-        if (!charge) return expire(res);
+        if (!charge) return expire(res, S);
         if (refus) return res.status(refus.statut).json(refus.corps);
         const [options, publiques] = await Promise.all([d.notion.lireOptions(), d.source()]);
         let fiche = null; let dejaEnAttente = false;
         if (charge.sorte === 'modifier') {
           const actuelle = await valeursActuelles(d, charge.ficheId);
-          if (!actuelle) return res.status(410).json({ code: 'fiche-introuvable', erreur: "Cette fiche n'est plus dans la cartographie." });
+          if (!actuelle) return res.status(410).json({ code: 'fiche-introuvable', erreur: S.ficheIntrouvable });
           const adresse = Object.keys(publiques.idParAdresse || {}).find((a) => publiques.idParAdresse[a] === charge.ficheId) || null;
           fiche = { nom: actuelle.nom, adresse, valeurs: actuelle.valeurs };
           dejaEnAttente = await d.propositions.enAttenteSur(charge.ficheId);
@@ -85,47 +92,48 @@ function creerGestionnaire(donnees) {
           options: Object.fromEntries(fermes.map((c) => [c.cle, options[c.cle] || []])),
           existantes: { ...Object.fromEntries(ouvertesListes.map((c) => [c.cle, options[c.cle] || []])), porteurs: (publiques.porteurs || []).map((p) => p.nom) },
           dejaEnAttente,
-          // Le texte de la case à cocher : celui du panneau, sinon celui du code.
+          // Le texte de la case à cocher, dans les deux langues : celui du panneau, sinon celui du code.
           conditions: public_.conditions,
+          conditionsEn: public_.conditionsEn,
         });
       }
 
-      if (!memeOrigine(req)) return res.status(403).json({ erreur: 'Demande refusée.' });
+      if (!memeOrigine(req)) return res.status(403).json({ erreur: S.refusee });
       const corps = corpsDe(req);
-      if (!corps) return res.status(400).json({ erreur: 'Demande illisible.' });
+      if (!corps) return res.status(400).json({ erreur: S.illisible });
       const charge = lireJeton(corps.jeton, env);
-      if (!charge) return expire(res);
+      if (!charge) return expire(res, S);
       if (refus) return res.status(refus.statut).json(refus.corps);
       const { genre } = corps;
       const modification = charge.sorte === 'modifier';
-      if (!GENRES.includes(genre) || modification !== (genre === 'modification')) return res.status(400).json({ erreur: 'Demande illisible.' });
-      if (corps.conditions !== true) return res.status(400).json({ erreurs: { conditions: 'Veuillez accepter les conditions de contribution.' } });
+      if (!GENRES.includes(genre) || modification !== (genre === 'modification')) return res.status(400).json({ erreur: S.illisible });
+      if (corps.conditions !== true) return res.status(400).json({ erreurs: { conditions: S.conditions } });
 
       const options = await d.notion.lireOptions();
-      const { valeurs, erreurs } = nettoyer(corps.valeurs, { role: 'proposant', options, genre });
+      const { valeurs, erreurs } = nettoyer(corps.valeurs, { role: 'proposant', options, genre, langue });
       if (Object.keys(erreurs).length) return res.status(400).json({ erreurs });
 
       // Logo joint : contrôlé ici, déposé dans Notion seulement quand tout le reste est valide.
       let image = null;
       if (corps.logoFichier && genre !== 'rsn') {
-        image = verifierImage(corps.logoFichier);
+        image = verifierImage(corps.logoFichier, langue);
         if (!image.ok) return res.status(400).json({ erreurs: { logo: image.erreur } });
       }
 
       let avant = null; let nomFiche = valeurs.nom;
       if (modification) {
         const actuelle = await valeursActuelles(d, charge.ficheId);
-        if (!actuelle) return res.status(410).json({ code: 'fiche-introuvable', erreur: "Cette fiche n'est plus dans la cartographie." });
+        if (!actuelle) return res.status(410).json({ code: 'fiche-introuvable', erreur: S.ficheIntrouvable });
         avant = actuelle.valeurs; nomFiche = actuelle.nom;
       }
       const propose = calculerChangements(avant, valeurs);
-      if (!Object.keys(propose).length && !image) return res.status(400).json({ code: 'aucun-changement', erreur: "Vous n'avez rien modifié." });
+      if (!Object.keys(propose).length && !image) return res.status(400).json({ code: 'aucun-changement', erreur: S.aucunChangement });
 
       const existants = ((await d.source()).porteurs || []).map((p) => p.nom);
       const porteursNouveaux = adressesNouvelles(corps.porteursNouveaux, propose.porteurs && propose.porteurs.apres, existants);
 
       // Le lien est consommé en dernier : une erreur de saisie ne le brûle pas.
-      if (!(await d.limites.consommerJeton(charge.jti))) return expire(res);
+      if (!(await d.limites.consommerJeton(charge.jti))) return expire(res, S);
 
       const titre = `${PREFIXES[genre]} : ${nomFiche}`;
       const nomProposant = typeof corps.nomProposant === 'string' ? corps.nomProposant.replace(/\s+/g, ' ').trim().slice(0, 200) : '';
@@ -159,7 +167,7 @@ function creerGestionnaire(donnees) {
       return res.status(200).json({ ok: true, approuvee: false, courriel: !!(recu && recu.envoye) });
     } catch (err) {
       d.journal('[proposition] échec :', err.message);
-      return res.status(502).json({ erreur: 'Le service est indisponible pour le moment. Réessayez dans quelques minutes.' });
+      return res.status(502).json({ erreur: S.indisponible });
     }
   };
 }

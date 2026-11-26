@@ -26,7 +26,7 @@ test('reglages : toute l\'équipe lit l\'écran ; un nom, jamais un courriel ; r
     const res = await b.lire('reglages', {}, qui);
     assert.equal(res.code, 200, qui);
     assert.equal(res.entetes['Cache-Control'], 'no-store');
-    assert.deepEqual(Object.keys(res.corps).sort(), ['conditions', 'contributions', 'installation', 'limites', 'messageFerme', 'reglages', 'sauvegardes', 'vu']);
+    assert.deepEqual(Object.keys(res.corps).sort(), ['conditions', 'conditionsEn', 'contributions', 'installation', 'limites', 'messageFerme', 'messageFermeEn', 'reglages', 'sauvegardes', 'vu']);
     assert.deepEqual(res.corps.reglages, { actifs: true, lus: true, perime: false });
     assert.deepEqual(res.corps.contributions, { ouvertes: false, choix: false, source: 'panneau', modifieLe: '2026-11-20T10:00:00.000Z', modifiePar: 'Tess Berthier' });
     assert.deepEqual(res.corps.conditions, { texte: 'Mes conditions.', origine: ORIGINE.conditions, modifie: true, ecarte: false, modifieLe: '2026-11-20T10:00:00.000Z', modifiePar: 'Tess Berthier' });
@@ -72,7 +72,7 @@ test('enregistrer-reglages : fermer les contributions avec un message ; écrit, 
   const res = await b.envoyer('enregistrer-reglages', { ouvertes: false, messageFerme: ' De retour  en janvier. ', conditions: 'Mes nouvelles conditions, très longues et très précises.' });
   assert.equal(res.code, 200);
   assert.deepEqual(Object.keys(res.corps).sort(), ['change', 'ok', 'reglages']);
-  assert.deepEqual(res.corps.change, { contributions: 'fermees', messageFerme: true, conditions: true });
+  assert.deepEqual(res.corps.change, { contributions: 'fermees', messageFerme: true, conditions: true, messageFermeEn: false, conditionsEn: false });
   assert.deepEqual([res.corps.reglages.contributions.ouvertes, res.corps.reglages.contributions.modifiePar, res.corps.reglages.messageFerme.texte, res.corps.reglages.conditions.modifie], [false, 'Tess Berthier', 'De retour en janvier.', true]);
   assert.deepEqual(b.reglagesEcrits(), { contributionsOuvertes: false, messageFerme: 'De retour en janvier.', conditions: 'Mes nouvelles conditions, très longues et très précises.' });
   const journal = b.journalEcrit();
@@ -83,8 +83,8 @@ test('enregistrer-reglages : fermer les contributions avec un message ; écrit, 
   const deps = { ...b.deps, limites: { ...b.deps.limites, async autoriserLien() { return true; } } };
   const appeler = async (g, req) => { const r = { code: null, corps: null, setHeader() {}, status(c) { this.code = c; return this; }, json(o) { this.corps = o; return this; } }; await g(req, r); return r; };
   const refus = await appeler(lien.creerGestionnaire(deps), { method: 'POST', query: {}, headers: { host: 'carto.exemple' }, body: { courriel: 'pat@exemple.org', but: 'proposer' } });
-  assert.deepEqual([refus.code, refus.corps], [403, { code: 'contributions-fermees', erreur: 'De retour en janvier.' }]);
-  assert.deepEqual((await appeler(proposition.creerGestionnaire(deps), { method: 'GET', query: { etat: '1' }, headers: { host: 'carto.exemple' } })).corps, { ouvertes: false, message: 'De retour en janvier.', conditions: 'Mes nouvelles conditions, très longues et très précises.' });
+  assert.deepEqual([refus.code, refus.corps], [403, { code: 'contributions-fermees', erreur: 'De retour en janvier.', messages: { fr: 'De retour en janvier.', en: ORIGINE.messageFermeEn } }]);
+  assert.deepEqual((await appeler(proposition.creerGestionnaire(deps), { method: 'GET', query: { etat: '1' }, headers: { host: 'carto.exemple' } })).corps, { ouvertes: false, message: 'De retour en janvier.', messageEn: ORIGINE.messageFermeEn, conditions: 'Mes nouvelles conditions, très longues et très précises.', conditionsEn: ORIGINE.conditionsEn });
   assert.equal((await b.lire('accueil')).code, 200, 'fermer les contributions ne ferme pas le panneau');
   assert.equal((await b.lire('accueil')).corps.envois.contributions, false, 'l\'accueil dit ce qui vaut pour le public');
   sansSecret(b);
@@ -92,11 +92,11 @@ test('enregistrer-reglages : fermer les contributions avec un message ; écrit, 
 
 test('enregistrer-reglages : rouvrir, changer un seul texte, ne rien changer : chaque cas a sa ligne de journal, ou aucune', async () => {
   const b = banc({ reglages: { contributionsOuvertes: false, messageFerme: 'Pause.' } });
-  assert.deepEqual((await b.envoyer('enregistrer-reglages', { ouvertes: true })).corps.change, { contributions: 'ouvertes', messageFerme: false, conditions: false });
+  assert.deepEqual((await b.envoyer('enregistrer-reglages', { ouvertes: true })).corps.change, { contributions: 'ouvertes', messageFerme: false, conditions: false, messageFermeEn: false, conditionsEn: false });
   assert.equal((await b.envoyer('enregistrer-reglages', { conditions: 'Autres conditions.' })).code, 200);
   assert.equal((await b.envoyer('enregistrer-reglages', { messageFerme: '' })).code, 200);
   const rien = await b.envoyer('enregistrer-reglages', { ouvertes: true, conditions: 'Autres conditions.', messageFerme: ORIGINE.messageFerme });
-  assert.deepEqual([rien.code, rien.corps.inchange, rien.corps.change], [200, true, { contributions: null, messageFerme: false, conditions: false }]);
+  assert.deepEqual([rien.code, rien.corps.inchange, rien.corps.change], [200, true, { contributions: null, messageFerme: false, conditions: false, messageFermeEn: false, conditionsEn: false }]);
   assert.deepEqual(b.journalEcrit().map((l) => [l.geste, l.phrase]), [
     ['Contributions ouvertes', 'a ouvert les contributions du public'],
     ['Réglages modifiés', 'a modifié le texte des conditions'],
@@ -306,12 +306,12 @@ test('la route documente ses actions, et les deux rôles sont dits dans sa table
 test('écran resté ouvert : A n\'enregistre que ce qu\'il a changé, les réglages de B restent, et le journal ne lui attribue que les siens', async () => {
   const b = banc();
   const ecranDeA = (await b.lire('reglages', {}, TESS)).corps;
-  assert.deepEqual(ecranDeA.vu, { ouvertes: null, messageFerme: null, conditions: null });
+  assert.deepEqual(ecranDeA.vu, { ouvertes: null, messageFerme: null, conditions: null, messageFermeEn: null, conditionsEn: null });
   // B (ici Tess aussi, seule en Administration) ferme avec un message, sur un autre écran.
   assert.equal((await b.envoyer('enregistrer-reglages', { ouvertes: false, messageFerme: 'Pause.', vu: { ouvertes: null, messageFerme: null } })).code, 200);
   // A, sans recharger, ne change que les conditions.
   const res = await b.envoyer('enregistrer-reglages', { conditions: 'Mes conditions.', vu: { conditions: ecranDeA.vu.conditions } });
-  assert.deepEqual([res.code, res.corps.change], [200, { contributions: null, messageFerme: false, conditions: true }]);
+  assert.deepEqual([res.code, res.corps.change], [200, { contributions: null, messageFerme: false, conditions: true, messageFermeEn: false, conditionsEn: false }]);
   assert.deepEqual(b.reglagesEcrits(), { contributionsOuvertes: false, messageFerme: 'Pause.', conditions: 'Mes conditions.' });
   assert.deepEqual(b.journalEcrit().map((l) => [l.geste, l.phrase]), [
     ['Contributions fermées', 'a fermé les contributions du public, et a modifié le message de fermeture'],

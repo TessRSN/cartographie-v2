@@ -48,7 +48,7 @@
  *                                                 409 « conflit » si la base a changé depuis
  *   GET  reglages                               → l'écran « Réglages » : contributions ouvertes ou fermées, message de
  *                                                 fermeture, texte des conditions, et ce qui est fixé à l'installation
- *   POST enregistrer-reglages { ouvertes, messageFerme, conditions, vu } → enregistre ceux qui sont donnés (Administration) ;
+ *   POST enregistrer-reglages { ouvertes, messageFerme, conditions, messageFermeEn, conditionsEn, vu } → enregistre ceux qui sont donnés (Administration) ;
  *                                                 vu : la date que l'écran avait lue pour chacun ; 409 « conflit » si la base a changé depuis
  *   GET  sauvegardes                            → les copies de sauvegarde, chacune avec le résumé court de ses changements (Administration)
  *   POST sauvegarder                            → fait une copie maintenant (Administration)
@@ -148,12 +148,15 @@ const GESTES_COURRIEL = {
   },
 };
 // Les réglages du site. Le texte est vérifié dans lib/reglages-site.js ; ici, seulement sa forme et
-// une taille au-delà de laquelle la demande n'est pas lue. Au moins un des trois réglages est donné.
-const REGLAGES_SITE = ['ouvertes', 'messageFerme', 'conditions'];
+// une taille au-delà de laquelle la demande n'est pas lue. Au moins un des réglages est donné.
+// messageFermeEn et conditionsEn : la version anglaise des deux textes publics.
+const REGLAGES_SITE = ['ouvertes', 'messageFerme', 'conditions', 'messageFermeEn', 'conditionsEn'];
 const reglagesLisibles = (c) => REGLAGES_SITE.some((cle) => c[cle] !== undefined)
   && (c.ouvertes === undefined || typeof c.ouvertes === 'boolean')
   && (c.messageFerme === undefined || texteCourt(c.messageFerme, 2000))
   && (c.conditions === undefined || texteCourt(c.conditions, TEXTE_BRUT_MAX))
+  && (c.messageFermeEn === undefined || texteCourt(c.messageFermeEn, 2000))
+  && (c.conditionsEn === undefined || texteCourt(c.conditionsEn, TEXTE_BRUT_MAX))
   // vu : pour chaque réglage, la date que l'écran avait lue, ou null.
   && (c.vu === undefined || (estObjet(c.vu) && Object.entries(c.vu).every(([cle, le]) => REGLAGES_SITE.includes(cle) && (le === null || texteCourt(le, 40)))));
 // Au-delà de cette taille, le fichier d'une copie part comprimé : la réponse d'une fonction est limitée par l'hébergeur.
@@ -262,7 +265,12 @@ const JOURNAL = {
   // Les textes des réglages ne sont jamais recopiés au journal : seulement ce qui a changé.
   'enregistrer-reglages': (r) => {
     if (r.inchange) return null;
-    const textes = [r.change.messageFerme ? 'le message de fermeture' : '', r.change.conditions ? 'le texte des conditions' : ''].filter(Boolean).join(' et ');
+    const modifies = [
+      r.change.messageFerme ? 'le message de fermeture' : '', r.change.messageFermeEn ? 'le message de fermeture en anglais' : '',
+      r.change.conditions ? 'le texte des conditions' : '', r.change.conditionsEn ? 'le texte anglais des conditions' : '',
+    ].filter(Boolean);
+    // « a, b et c »
+    const textes = modifies.length > 1 ? `${modifies.slice(0, -1).join(', ')} et ${modifies[modifies.length - 1]}` : modifies.join('');
     if (!r.change.contributions) return ligne('Réglages modifiés', 'Réglages', `a modifié ${textes}`);
     const ouvertes = r.change.contributions === 'ouvertes';
     return ligne(ouvertes ? 'Contributions ouvertes' : 'Contributions fermées', 'Réglages', `${ouvertes ? 'a ouvert' : 'a fermé'} les contributions du public${textes ? `, et a modifié ${textes}` : ''}`);
@@ -638,7 +646,7 @@ function creerGestionnaire(donnees) {
       // « Modifié par » est un nom, jamais un courriel.
       const vueReglages = (vue) => {
         const nomme = (x) => ({ ...x, modifiePar: nomDans(annuaire, x.modifiePar) });
-        return { ...vue, contributions: nomme(vue.contributions), messageFerme: nomme(vue.messageFerme), conditions: nomme(vue.conditions) };
+        return { ...vue, contributions: nomme(vue.contributions), messageFerme: nomme(vue.messageFerme), conditions: nomme(vue.conditions), messageFermeEn: nomme(vue.messageFermeEn), conditionsEn: nomme(vue.conditionsEn) };
       };
       if (action === 'reglages') {
         return res.status(200).json({
@@ -652,7 +660,7 @@ function creerGestionnaire(donnees) {
         if (!reglagesLisibles(corps)) return illisible();
         let retour;
         try {
-          retour = await d.reglagesSite.enregistrer({ ouvertes: corps.ouvertes, messageFerme: corps.messageFerme, conditions: corps.conditions, vu: corps.vu, par: approbateur });
+          retour = await d.reglagesSite.enregistrer({ ouvertes: corps.ouvertes, messageFerme: corps.messageFerme, conditions: corps.conditions, messageFermeEn: corps.messageFermeEn, conditionsEn: corps.conditionsEn, vu: corps.vu, par: approbateur });
         } catch (err) {
           // Une écriture a réussi avant la panne : elle est notée au journal, puis l'erreur remonte.
           if (err && err.partiel) await consigner(d, action, approbateur, { ok: true, change: err.partiel }, corps);

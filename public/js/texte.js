@@ -743,7 +743,7 @@ const TEXTES = {
       sansBaseCourt: 'La base « Réglages » n’est pas branchée : rien n’a été enregistré.',
       illisible: 'Les réglages n’ont pas pu être lus pour le moment. Par précaution, les contributions du public sont tenues fermées tant qu’ils ne sont pas relus. Réessayez dans un instant.',
       perime: 'La base « Réglages » ne répond pas pour le moment : les valeurs montrées ici sont les dernières lues, elles ne sont peut-être plus à jour. Rien ne peut être enregistré tant qu’elle ne répond pas. Réessayez dans un instant.',
-      noms: { ouvertes: 'l’ouverture des contributions', messageFerme: 'le message de fermeture', conditions: 'le texte des conditions' },
+      noms: { ouvertes: 'l’ouverture des contributions', messageFerme: 'le message de fermeture', conditions: 'le texte des conditions', messageFermeEn: 'le message de fermeture en anglais', conditionsEn: 'le texte anglais des conditions' },
       conflit: (noms) => `Une autre personne vient de changer ${[].concat(noms || []).join(' et ') || 'ces réglages'} : rien n’a été enregistré. L’écran montre maintenant sa version ; le reste de votre saisie est gardé. Vérifiez, puis enregistrez de nouveau.`,
       contributions: {
         titre: 'Contributions du public',
@@ -757,12 +757,21 @@ const TEXTES = {
         delai: 'Le site suit en quelques minutes.',
         message: 'Message quand les contributions sont fermées',
         messageAide: 'Laissez vide pour garder le message d’origine :',
+        // La version anglaise, montrée quand le site est en anglais.
+        messageEn: 'Le même message, en anglais',
+        messageEnAide: 'Montré quand le site est en anglais. Laissez vide pour garder le message anglais d’origine :',
       },
       conditions: {
         titre: 'Conditions de contribution',
         libelle: 'Texte affiché avant l’envoi d’une proposition, avec une case à cocher',
         origine: 'Remettre le texte d’origine',
         estOrigine: 'C’est le texte d’origine.',
+        // La version anglaise, montrée quand le site est en anglais.
+        libelleEn: 'Le même texte, en anglais',
+        aideEn: 'Affiché quand le site est en anglais. Vide, c’est le texte anglais d’origine qui s’affiche.',
+        origineEn: 'Remettre le texte anglais d’origine',
+        estOrigineEn: 'C’est le texte anglais d’origine.',
+        ecarteEn: 'Un texte anglais enregistré pour les conditions n’est plus valable : il est écarté, et c’est le texte anglais d’origine, montré ici, que le formulaire affiche.',
         ecarte: 'Un texte enregistré pour les conditions n’est plus valable : il est écarté, et c’est le texte d’origine, montré ici, que le formulaire affiche.',
       },
       modifieLe: (quand, qui) => `Modifié${quand ? ` le ${quand}` : ''}${qui ? ` par ${qui}` : ''}.`,
