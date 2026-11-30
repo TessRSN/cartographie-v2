@@ -5,6 +5,7 @@
  * Lot 4a : équipe (accès, rôles, résumé hebdomadaire, journal) ; une personne en Approbation propose
  * ses modifications de fiches, que l'Administration approuve.
  * Lot 4b : courriels (mode d'essai, texte des six courriels, aperçu, essai à soi-même).
+ * Anglais, lot 3 : les quatre courriels aux proposants ont deux objets et deux textes (français, anglais).
  * Lot 4c : réglages (contributions ouvertes ou fermées, texte des conditions, ce qui est fixé à
  * l'installation) et sauvegardes (liste des copies, copie à la demande, téléchargement).
  * On y entre par un lien reçu par courriel (?jeton=…), qui ouvre une session de sept jours.
@@ -68,7 +69,7 @@ function reglagesNeufs() { return { brouillon: null, erreurs: {}, enCours: false
 function equipeNeuve() { return { enCours: null, confirmation: null, invitation: { courriel: '', nom: '', role: 'approbation' }, erreurs: {} }; }
 // champ : le dernier champ de l'éditeur où était le curseur, pour y insérer un repère.
 // adresse : l'adresse d'essai en cours d'écriture (Administration), ou null si le champ n'a pas été touché.
-function courrielsNeufs() { return { choisi: 'lien', brouillons: {}, erreurs: {}, enCours: null, confirmation: null, champ: 'mBody', adresse: null }; }
+function courrielsNeufs() { return { choisi: 'lien', brouillons: {}, erreurs: {}, enCours: null, confirmation: null, langueARetablir: null, champ: 'mBody', champEn: 'mBodyEn', adresse: null }; }
 // Une seule fenêtre à la fois : une proposition, une fiche, l'export ou le volet d'un porteur.
 const fenetreOuverte = () => !!(etat.f || etat.r || etat.csv || etat.o);
 
@@ -2093,9 +2094,17 @@ const Gabarits = window.Gabarits;
 const courrielChoisi = () => { const liste = (etat.courriels && etat.courriels.courriels) || []; return liste.find((c) => c.id === etat.co.choisi) || liste[0] || null; };
 // Modifier demande le rôle Administration et la base « Réglages ».
 const modifiable = () => administre() && !!etat.courriels && etat.courriels.reglages.actifs;
+// Les champs d'un courriel : un objet et un texte, et pour un courriel bilingue (ceux qui vont aux
+// personnes qui proposent) un objet et un texte anglais. Chaque champ de l'éditeur a son identifiant.
+const CHAMPS_GABARIT = ['objet', 'texte', 'objetEn', 'texteEn'];
+const CHAMP_DE = { mSubj: 'objet', mBody: 'texte', mSubjEn: 'objetEn', mBodyEn: 'texteEn' };
+const ID_DE = { objet: 'mSubj', texte: 'mBody', objetEn: 'mSubjEn', texteEn: 'mBodyEn' };
+const LANGUES_COURRIEL = { fr: { objet: 'objet', texte: 'texte', memoire: 'champ' }, en: { objet: 'objetEn', texte: 'texteEn', memoire: 'champEn' } };
+const champsDe = (c) => (c.bilingue ? CHAMPS_GABARIT : ['objet', 'texte']);
+const enVigueurDe = (c) => Object.fromEntries(champsDe(c).map((cle) => [cle, c[cle]]));
 // Ce qui est écrit dans l'éditeur d'un courriel : le brouillon s'il y en a un, sinon le texte en vigueur.
-const saisieDe = (c) => etat.co.brouillons[c.id] || { objet: c.objet, texte: c.texte };
-const brouillonDiffere = (c) => { const b = etat.co.brouillons[c.id]; return !!b && (b.objet !== c.objet || b.texte !== c.texte); };
+const saisieDe = (c) => etat.co.brouillons[c.id] || enVigueurDe(c);
+const brouillonDiffere = (c) => { const b = etat.co.brouillons[c.id]; return !!b && champsDe(c).some((cle) => b[cle] !== c[cle]); };
 // Vrai si un texte de courriel est en cours d'écriture, sans être enregistré.
 function saisieCourriels() { return !!etat.courriels && etat.courriels.courriels.some(brouillonDiffere); }
 
@@ -2142,33 +2151,53 @@ function apercuCourriel() {
   const c = courrielChoisi(); const s = saisieDe(c);
   const ex = Gabarits.exemple(c.id, location.origin);
   let rendu;
+  // Un courriel bilingue : le message complet, le français puis l'anglais, comme il partira.
   try { rendu = Gabarits.rendre(c.id, s, ex.valeurs, ex); } catch (err) { return `<div class="pb muted">${e(CO.apercu.impossible)}</div>`; }
-  const page = `<!doctype html><html lang="fr"><head><meta charset="utf-8"><base target="_blank"><style>body{margin:0;background:#ffffff}a{pointer-events:none}</style></head><body>${Gabarits.enveloppe(rendu.corps)}</body></html>`;
+  const page = `<!doctype html><html lang="fr"><head><meta charset="utf-8"><base target="_blank"><style>body{margin:0;background:#ffffff}a{pointer-events:none}</style></head><body>${Gabarits.enveloppe(rendu.corps, rendu)}</body></html>`;
   const aQui = etat.courriels.essai.actif ? CO.apercu.versEssai : c.aQui.charAt(0).toLowerCase() + c.aQui.slice(1);
-  return `<div class="subj"><b>${e(CO.apercu.a)}</b> ${e(aQui)}<br><b>${e(CO.apercu.objet)}</b> ${e(rendu.objet)}</div><iframe class="apercu-courriel" title="${e(CO.apercu.cadre)}" sandbox="" srcdoc="${e(page)}"></iframe>`;
+  return `<div class="subj"><b>${e(CO.apercu.a)}</b> ${e(aQui)}<br><b>${e(CO.apercu.objet)}</b> ${e(rendu.objet)}</div><iframe class="apercu-courriel" data-langues="${rendu.bilingue ? 2 : 1}" title="${e(CO.apercu.cadre)}" sandbox="" srcdoc="${e(page)}"></iframe>`;
+}
+// L'objet, le texte et les repères d'une langue. Pour un courriel bilingue : un bloc par langue, avec
+// son titre et son propre « Rétablir » ; les repères s'insèrent dans le bloc où ils sont.
+function blocLangue(c, s, langue, { m, fige, lecture }) {
+  const co = etat.co; const k = LANGUES_COURRIEL[langue];
+  const erreur = (cle) => (co.erreurs[cle] ? `<span class="err" role="alert">${e(co.erreurs[cle])}</span>` : '');
+  const ecrit = langue === 'en' ? ' lang="en"' : '';
+  const puces = c.reperes.map((r) => `<button type="button" class="chip" data-act="c-repere" data-langue="${langue}" data-r="${e(r.repere)}" title="${e(r.aide)}"${m && !co.enCours ? '' : ' disabled'}>${e(r.repere)}</button>`).join('');
+  const champs = `<label class="f" for="${ID_DE[k.objet]}">${e(CO.objet)}<input type="text" id="${ID_DE[k.objet]}" maxlength="${Number(Gabarits.OBJET_MAX)}" value="${e(s[k.objet])}" autocomplete="off"${ecrit}${co.erreurs[k.objet] ? ' aria-invalid="true"' : ''}${lecture}></label>${erreur(k.objet)}
+      <label class="f" for="${ID_DE[k.texte]}">${e(CO.texte)}<textarea id="${ID_DE[k.texte]}" maxlength="${Number(Gabarits.TEXTE_MAX)}"${ecrit}${co.erreurs[k.texte] ? ' aria-invalid="true"' : ''}${lecture}>${e(s[k.texte])}</textarea></label>${erreur(k.texte)}
+      <div><h3 style="margin-bottom:.4rem">${e(CO.reperes)}</h3><div class="chips">${puces}</div></div>`;
+  if (!c.bilingue) return champs;
+  // « Rétablir » de cette langue : seulement si son texte enregistré n'est plus celui d'origine.
+  const reecrit = c.modifie && (c[k.objet] !== c.origine[k.objet] || c[k.texte] !== c.origine[k.texte]);
+  const retablir = m && reecrit ? `<div class="row"><button type="button" class="btn sm" data-act="c-demander-retablir" data-langue="${langue}"${fige}>${e(CO.retablir.boutonLangue(langue))}</button></div>` : '';
+  return `<fieldset class="langue-courriel"><legend>${e(CO.langues[langue])}</legend>${champs}${retablir}</fieldset>`;
 }
 function editeurCourriel() {
   const c = courrielChoisi(); const s = saisieDe(c); const co = etat.co; const m = modifiable();
   const fige = co.enCours ? ' disabled' : ''; const lecture = m ? '' : ' readonly';
-  const erreur = (cle) => (co.erreurs[cle] ? `<span class="err" role="alert">${e(co.erreurs[cle])}</span>` : '');
-  const puces = c.reperes.map((r) => `<button type="button" class="chip" data-act="c-repere" data-r="${e(r.repere)}" title="${e(r.aide)}"${m && !co.enCours ? '' : ' disabled'}>${e(r.repere)}</button>`).join('');
   const aides = c.reperes.map((r) => `<li><code>${e(r.repere)}</code> : ${e(r.aide)}${r.requis ? ` <b>(${e(CO.indispensable)})</b>` : ''}</li>`).join('');
   const stocke = c.modifie || !!c.ignore;
+  const question = co.langueARetablir ? CO.retablir.questionLangue(c.nom, co.langueARetablir) : CO.retablir.question(c.nom);
   const confirmation = co.confirmation === 'retablir'
-    ? `<div class="confirm" id="confirmationCourriel"><span>${e(CO.retablir.question(c.nom))}</span><button type="button" class="btn sm" data-act="c-annuler"${fige}>${e(T.annuler)}</button><button type="button" class="btn sm danger" data-act="c-retablir"${fige}>${e(co.enCours ? T.enCours : CO.retablir.confirmer)}</button></div>` : '';
+    ? `<div class="confirm" id="confirmationCourriel"><span>${e(question)}</span><button type="button" class="btn sm" data-act="c-annuler"${fige}>${e(T.annuler)}</button><button type="button" class="btn sm danger" data-act="c-retablir"${fige}>${e(co.enCours ? T.enCours : CO.retablir.confirmer)}</button></div>` : '';
+  // Un courriel bilingue rétablit chaque langue dans son bloc ; le bouton d'ensemble ne lui reste que
+  // pour retirer un texte enregistré qui a dû être écarté.
+  const retablirTout = c.bilingue ? !!c.ignore : stocke;
   const boutons = [
     m ? `<button type="button" class="btn primary" data-act="c-enregistrer"${fige}>${e(co.enCours === 'enregistrer' ? T.enCours : CO.enregistrer)}</button>` : '',
     administre() ? `<button type="button" class="btn" data-act="c-essayer"${fige}>${e(co.enCours === 'essayer' ? T.enCours : CO.essayer)}</button>` : '',
     m ? `<button type="button" class="btn" id="cAbandon" data-act="c-abandonner"${fige}${brouillonDiffere(c) ? '' : ' hidden'}>${e(CO.abandonner)}</button>` : '',
-    m && stocke ? `<button type="button" class="btn" data-act="c-demander-retablir"${fige}>${e(CO.retablir.bouton)}</button>` : '',
+    m && retablirTout ? `<button type="button" class="btn" data-act="c-demander-retablir"${fige}>${e(CO.retablir.bouton)}</button>` : '',
   ].join('');
+  const options = { m, fige, lecture };
+  const blocs = c.bilingue ? `${blocLangue(c, s, 'fr', options)}${blocLangue(c, s, 'en', options)}` : blocLangue(c, s, 'fr', options);
   return `<section class="card"><h2 class="qtitre">${e(c.nom)}</h2>
       <p class="muted small">${e(CO.envoye(c.aQui, c.quand))}${c.modifie ? ` ${e(CO.modifieLe(jour(c.modifieLe), c.modifiePar))}.` : ''}</p>
-      ${c.ignore ? `<div class="note warn">${e(CO.ecarte)}</div>` : ''}
-      <label class="f" for="mSubj">${e(CO.objet)}<input type="text" id="mSubj" maxlength="${Number(Gabarits.OBJET_MAX)}" value="${e(s.objet)}" autocomplete="off"${co.erreurs.objet ? ' aria-invalid="true"' : ''}${lecture}></label>${erreur('objet')}
-      <label class="f" for="mBody">${e(CO.texte)}<textarea id="mBody" maxlength="${Number(Gabarits.TEXTE_MAX)}"${co.erreurs.texte ? ' aria-invalid="true"' : ''}${lecture}>${e(s.texte)}</textarea></label>${erreur('texte')}
-      <div><h3 style="margin-bottom:.4rem">${e(CO.reperes)}</h3><div class="chips">${puces}</div>
-        <ul class="muted small reperes">${aides}</ul><p class="muted small">${e(CO.reperesAide)}</p></div>
+      ${c.bilingue ? `<p class="muted small">${e(CO.bilingue)}</p>` : ''}
+      ${c.ignore ? `<div class="note warn">${e(CO.ecarte)}</div>` : ''}${c.anglaisDOrigine ? `<div class="note warn">${e(CO.anglaisDOrigine)}</div>` : ''}
+      ${blocs}
+      <div><ul class="muted small reperes">${aides}</ul><p class="muted small">${e(CO.reperesAide)}</p></div>
       ${boutons ? `<div class="row">${boutons}</div>` : ''}${administre() ? `<p class="muted small">${e(CO.essaiAide)}</p>` : ''}${confirmation}</section>
     <section><h3 style="margin-bottom:.5rem">${e(CO.apercu.titre)}</h3><p class="muted small" style="margin-bottom:.5rem">${e(CO.apercu.aide)}</p><div class="preview" id="mPrev">${apercuCourriel()}</div></section>`;
 }
@@ -2189,12 +2218,12 @@ function redessinerCourriels() {
   const zone = $('#cbody');
   if (!zone) return;
   const actif = zone.contains(document.activeElement) ? document.activeElement : null;
-  const repere = actif ? { id: actif.id, act: actif.dataset.act, pour: actif.dataset.id, r: actif.dataset.r } : null;
+  const repere = actif ? { id: actif.id, act: actif.dataset.act, pour: actif.dataset.id, r: actif.dataset.r, langue: actif.dataset.langue } : null;
   let curseur = null; let defilement = 0;
-  try { if (actif && (actif.id === 'mSubj' || actif.id === 'mBody')) { curseur = [actif.selectionStart, actif.selectionEnd]; defilement = actif.scrollTop; } } catch (err) { /* sans position */ }
+  try { if (actif && CHAMP_DE[actif.id]) { curseur = [actif.selectionStart, actif.selectionEnd]; defilement = actif.scrollTop; } } catch (err) { /* sans position */ }
   zone.innerHTML = corpsCourriels();
   if (!repere) return;
-  const pareil = (x) => (repere.id ? x.id === repere.id : x.dataset.act === repere.act && x.dataset.id === repere.pour && x.dataset.r === repere.r);
+  const pareil = (x) => (repere.id ? x.id === repere.id : x.dataset.act === repere.act && x.dataset.id === repere.pour && x.dataset.r === repere.r && x.dataset.langue === repere.langue);
   const retrouve = [...zone.querySelectorAll('button, input, textarea')].find((x) => !x.disabled && !x.hidden && pareil(x));
   if (!retrouve) return;
   retrouve.focus({ preventScroll: true });
@@ -2205,7 +2234,8 @@ let minuterieApercu;
 function saisirCourriel(cible) {
   const c = courrielChoisi();
   if (!c || !modifiable()) return;
-  const champ = cible.id === 'mSubj' ? 'objet' : 'texte';
+  const champ = CHAMP_DE[cible.id];
+  if (!champ || !champsDe(c).includes(champ)) return;
   const s = { ...saisieDe(c), [champ]: cible.value };
   // Le message d'erreur d'un champ s'efface dès qu'on le corrige.
   if (etat.co.erreurs[champ]) {
@@ -2213,7 +2243,7 @@ function saisirCourriel(cible) {
     const etiquette = cible.closest('label'); const message = etiquette && etiquette.nextElementSibling;
     if (message && message.classList.contains('err')) message.remove();
   }
-  if (s.objet === c.objet && s.texte === c.texte) delete etat.co.brouillons[c.id]; else etat.co.brouillons[c.id] = s;
+  if (champsDe(c).every((cle) => s[cle] === c[cle])) delete etat.co.brouillons[c.id]; else etat.co.brouillons[c.id] = s;
   const liste = $('#mList'); if (liste) liste.innerHTML = listeCourriels();
   const abandon = $('#cAbandon'); if (abandon) abandon.hidden = !brouillonDiffere(c);
   clearTimeout(minuterieApercu);
@@ -2273,11 +2303,14 @@ async function gesteCourriels(cle, action, corps, reussite) {
   return code === 'reglages-absents' || code === 'introuvable' ? charger() : undefined;
 }
 // Le texte de l'éditeur, vérifié ici par la fonction que le serveur applique aussi. null s'il est à corriger.
+// Un courriel bilingue : les quatre champs, les mêmes règles pour chaque langue.
 function brouillonValide(c) {
   const v = Gabarits.valider(c.id, saisieDe(c));
   if (v.ok) return v.gabarit;
   etat.co.erreurs = { ...v.erreurs }; etat.co.confirmation = null; message(CO.aCorriger); redessinerCourriels();
-  const fautif = $(v.erreurs.objet ? '#mSubj' : '#mBody'); if (fautif) fautif.focus();
+  // Le premier champ à corriger, dans l'ordre de l'écran.
+  const premier = CHAMPS_GABARIT.find((cle) => v.erreurs[cle]) || 'texte';
+  const fautif = $(`#${ID_DE[premier]}`); if (fautif) fautif.focus();
   return null;
 }
 function gesteEcranCourriels(act, cible) {
@@ -2291,7 +2324,7 @@ function gesteEcranCourriels(act, cible) {
     // Un brouillon s'essaie avant d'être enregistré ; sinon c'est le texte en vigueur qui part.
     const gabarit = brouillonDiffere(c) ? brouillonValide(c) : undefined;
     if (gabarit === null) return undefined;
-    return gesteCourriels('essayer', 'essai-courriel', gabarit ? { id: c.id, objet: gabarit.objet, texte: gabarit.texte } : { id: c.id },
+    return gesteCourriels('essayer', 'essai-courriel', gabarit ? { id: c.id, ...gabarit } : { id: c.id },
       (d) => message(d.simule ? CO.essaiSimule : CO.essaiEnvoye(etat.moi.courriel)));
   }
   if (!modifiable()) return undefined;
@@ -2316,7 +2349,9 @@ function gesteEcranCourriels(act, cible) {
   // Couper le mode d'essai ne part que d'ici, après la confirmation affichée.
   if (act === 'c-couper-essai' && co.confirmation === 'essai') return gesteCourriels('essai-mode', 'mode-essai', { actif: false, confirme: true }, (d) => { poserEssai(d); message(d.inchange ? CO.essai.inchange : CO.essai.coupe); });
   if (act === 'c-repere') {
-    const zone = $(co.champ === 'mSubj' ? '#mSubj' : '#mBody');
+    // Le repère va dans le bloc de sa langue : là où était le curseur, sinon dans le texte.
+    const k = LANGUES_COURRIEL[cible.dataset.langue === 'en' && c.bilingue ? 'en' : 'fr'];
+    const zone = $(`#${co[k.memoire] === ID_DE[k.objet] ? ID_DE[k.objet] : ID_DE[k.texte]}`);
     if (!zone || zone.readOnly) return undefined;
     const r = cible.dataset.r;
     const debut = typeof zone.selectionStart === 'number' ? zone.selectionStart : zone.value.length;
@@ -2329,19 +2364,33 @@ function gesteEcranCourriels(act, cible) {
   if (act === 'c-enregistrer') {
     const gabarit = brouillonValide(c);
     if (!gabarit) return undefined;
-    return gesteCourriels('enregistrer', 'enregistrer-courriel', { id: c.id, objet: gabarit.objet, texte: gabarit.texte }, (d) => {
+    return gesteCourriels('enregistrer', 'enregistrer-courriel', { id: c.id, ...gabarit }, (d) => {
       poserCourriel(d.courriel); delete co.brouillons[c.id];
       message(d.inchange ? CO.inchange : d.retabli ? CO.retabli(c.nom) : CO.enregistre(c.nom));
     });
   }
   // Rétablir le texte d'origine passe toujours par une confirmation.
+  // Dans le bloc d'une langue d'un courriel bilingue : cette langue seulement.
   if (act === 'c-demander-retablir') {
+    const langue = cible.dataset.langue;
+    co.langueARetablir = c.bilingue && (langue === 'fr' || langue === 'en') ? langue : null;
     co.confirmation = 'retablir'; redessinerCourriels();
     const zone = $('#confirmationCourriel');
     if (zone) { zone.scrollIntoView({ block: 'center' }); const oui = zone.querySelector('.danger'); if (oui) oui.focus(); }
     return undefined;
   }
   if (act === 'c-retablir' && co.confirmation === 'retablir') {
+    const langue = co.langueARetablir;
+    if (c.bilingue && langue) {
+      return gesteCourriels('retablir', 'retablir-courriel', { id: c.id, langue }, (d) => {
+        poserCourriel(d.courriel);
+        // Ce qui était en cours d'écriture dans l'autre langue reste ; cette langue reprend ce que le serveur rend.
+        const b = co.brouillons[c.id]; const neuf = courrielChoisi(); const k = LANGUES_COURRIEL[langue];
+        if (b && neuf) { b[k.objet] = neuf[k.objet]; b[k.texte] = neuf[k.texte]; if (!brouillonDiffere(neuf)) delete co.brouillons[c.id]; }
+        co.langueARetablir = null;
+        message(CO.retabliLangue(c.nom, langue));
+      });
+    }
     return gesteCourriels('retablir', 'retablir-courriel', { id: c.id }, (d) => { poserCourriel(d.courriel); delete co.brouillons[c.id]; message(CO.retabli(c.nom)); });
   }
   return undefined;
@@ -2809,7 +2858,7 @@ document.addEventListener('input', (evenement) => {
   if (cible.id === 'invCourriel') { etat.eq.invitation.courriel = cible.value; return; }
   if (cible.id === 'invNom') { etat.eq.invitation.nom = cible.value; return; }
   // Écran Courriels : chaque frappe de l'objet ou du texte est gardée, et l'aperçu suit.
-  if (cible.id === 'mSubj' || cible.id === 'mBody') return saisirCourriel(cible);
+  if (CHAMP_DE[cible.id]) return saisirCourriel(cible);
   if (cible.id === 'essaiAdresse') return etat.courriels ? saisirAdresseEssai(cible) : undefined;
   // Écran Réglages : chaque frappe du message ou des conditions est gardée.
   if (cible.id === 'rgMessage' || cible.id === 'rgConditions' || cible.id === 'rgMessageEn' || cible.id === 'rgConditionsEn') return saisirReglage(cible);
@@ -2878,8 +2927,12 @@ document.addEventListener('submit', (evenement) => {
   if (evenement.target.id === 'invitation') inviter();
 });
 
-// Le dernier champ de l'éditeur de courriel où était le curseur : un repère s'y insère.
-document.addEventListener('focusin', (evenement) => { const id = evenement.target && evenement.target.id; if (id === 'mSubj' || id === 'mBody') etat.co.champ = id; });
+// Le dernier champ de l'éditeur de courriel où était le curseur, pour chaque langue : un repère s'y insère.
+document.addEventListener('focusin', (evenement) => {
+  const id = evenement.target && evenement.target.id;
+  if (id === 'mSubj' || id === 'mBody') etat.co.champ = id;
+  if (id === 'mSubjEn' || id === 'mBodyEn') etat.co.champEn = id;
+});
 
 // Glisser une carte d'une colonne à l'autre.
 document.addEventListener('dragstart', (evenement) => {

@@ -707,13 +707,20 @@ const TEXTES = {
       ecarte: 'Un texte enregistré pour ce courriel n’est plus valide : il est écarté, et c’est le texte d’origine, montré ici, qui part. Enregistrez un nouveau texte, ou rétablissez le texte d’origine.',
       envoye: (aQui, quand) => `${aQui}. Envoyé : ${quand.charAt(0).toLowerCase()}${quand.slice(1)}.`,
       objet: 'Objet', texte: 'Texte',
+      // Les courriels aux personnes qui proposent : un seul message, dans les deux langues.
+      langues: { fr: 'Français', en: 'Anglais' },
+      bilingue: 'Ce courriel part en un seul message, dans les deux langues : le texte français, un trait pointillé, puis le texte anglais. L’objet réunit les deux, séparés par une barre oblique. Les repères portent le même nom dans les deux textes.',
+      anglaisDOrigine: 'Le texte français a été modifié, mais le texte anglais est encore celui d’origine. Vérifiez que les deux parties disent la même chose.',
       reperes: 'Repères à insérer',
-      reperesAide: 'Un clic insère le repère à l’endroit du curseur. Un repère {lien} seul sur sa ligne devient le bouton du courriel, et ce qui suit le bouton s’affiche en plus petit. Mise en forme simple : des paragraphes séparés par une ligne vide. Aucun code HTML ne passe.',
+      reperesAide: 'Un clic insère le repère à l’endroit du curseur, dans le texte de la même langue. Un repère {lien} seul sur sa ligne devient le bouton du courriel, et ce qui suit le bouton s’affiche en plus petit. Mise en forme simple : des paragraphes séparés par une ligne vide. Aucun code HTML ne passe.',
       indispensable: 'indispensable',
       enregistrer: 'Enregistrer', essayer: 'M’envoyer un essai', abandonner: 'Annuler mes modifications',
       retablir: {
         bouton: 'Rétablir le texte d’origine',
         question: (nom) => `Rétablir le texte d’origine du courriel « ${nom} » ? Le texte enregistré dans le panneau est retiré.`,
+        // Une seule langue d'un courriel bilingue : l'autre langue ne change pas.
+        boutonLangue: (langue) => (langue === 'en' ? 'Rétablir le texte anglais d’origine' : 'Rétablir le texte français d’origine'),
+        questionLangue: (nom, langue) => `Rétablir le texte ${langue === 'en' ? 'anglais' : 'français'} d’origine du courriel « ${nom} » ? L’objet et le texte ${langue === 'en' ? 'anglais' : 'français'} enregistrés dans le panneau sont retirés ; l’autre langue ne change pas.`,
         confirmer: 'Rétablir',
       },
       apercu: {
@@ -726,6 +733,7 @@ const TEXTES = {
       // Messages
       enregistre: (nom) => `Courriel « ${nom} » enregistré. Les prochains envois utiliseront ce texte.`,
       retabli: (nom) => `Texte d’origine rétabli pour « ${nom} ».`,
+      retabliLangue: (nom, langue) => `Texte ${langue === 'en' ? 'anglais' : 'français'} d’origine rétabli pour « ${nom} ».`,
       inchange: 'Rien à enregistrer : ce texte est déjà celui en vigueur.',
       aCorriger: 'Le texte est à corriger avant d’être enregistré.',
       essaiAide: '« M’envoyer un essai » envoie ce courriel à votre adresse, et à elle seule, même quand le mode d’essai est actif. « [ESSAI] » est ajouté à l’objet.',
