@@ -238,7 +238,8 @@ function htmlVous() {
   </section>`;
 }
 
-function afficher({ haut = false } = {}) {
+// sansFocus : au changement de langue, ni le focus (il reste sur le bouton de langue) ni la page ne bougent.
+function afficher({ haut = false, sansFocus = false } = {}) {
   ecran = { formulaire: true };
   const liste = etapes();
   etat.etape = Math.min(etat.etape, liste.length - 1);
@@ -264,6 +265,7 @@ function afficher({ haut = false } = {}) {
       <button type="submit" class="f-bouton principal droite" ${etat.envoi ? 'disabled' : ''}>${e(etat.envoi ? T.envoiEnCours : derniere && nom !== 'type' ? T.envoyer : T.suivant)}</button>
     </div>${htmlQuestion()}</form>`;
   // Le formulaire vient d'être redessiné : le focus va au premier champ à corriger, sinon au titre de l'étape.
+  if (sansFocus) return;
   const fautif = racine.querySelector('.en-erreur input, .en-erreur select, .en-erreur textarea');
   if (fautif) { fautif.focus({ preventScroll: true }); fautif.scrollIntoView({ block: 'center' }); }
   else if (haut) { window.scrollTo({ top: 0 }); document.getElementById('titreEtape').focus({ preventScroll: true }); }
@@ -412,40 +414,54 @@ function afficherLienEnvoye() {
   racine.innerHTML = `<div class="f-carte f-merci"><h2 class="f-titre">${e(T.lienTitre)}</h2><p>${e(T.lienEnvoye)}</p><a class="f-bouton" href="/">${e(T.retourCarte)}</a></div>`;
 }
 
-// message : null, ou { cle } (le lien a expiré).
+// L'écran « Recevoir un lien » : son message d'en-tête (null, ou { cle } quand le lien a expiré), l'envoi
+// en cours et l'erreur affichée sous le champ (une clé de T). Gardés hors de la page : l'écran est
+// redessiné au changement de langue, sans perdre ni l'un ni l'autre.
+let demande = null;
 function afficherDemandeDeLien(message) {
-  const adresse = adresseVisee();
-  // Redessiné au changement de langue : l'adresse déjà écrite reste dans le champ.
+  demande = { message, envoi: false, erreur: null };
+  dessinerDemandeDeLien();
+}
+function dessinerDemandeDeLien() {
+  const { message } = demande;
+  // Redessiné (changement de langue, erreur) : l'adresse déjà écrite reste dans le champ.
   const redessin = !!ecran && ecran.demandeDeLien === true;
   const dejaEcrit = redessin ? ((document.getElementById('courrielLien') || {}).value || '') : '';
-  ecran = { dessiner: () => afficherDemandeDeLien(message), demandeDeLien: true };
+  ecran = { dessiner: dessinerDemandeDeLien, demandeDeLien: true };
   racine.innerHTML = `<form class="f-carte" id="demandeLien" novalidate>
     <h2 class="f-titre">${e(T.lienTitre)}</h2>
     ${message ? `<p class="f-avis alerte">${e(dire(message))}</p>` : `<p class="f-intro">${e(T.lienIntro)}</p>`}
     <div class="champ"><label for="courrielLien">${e(T.courriel)}</label><input type="email" id="courrielLien" maxlength="254" autocomplete="email" value="${e(dejaEcrit)}" required>
-      <p class="erreur" id="erreurLien" role="alert"></p></div>
+      <p class="erreur" id="erreurLien" role="alert">${e(demande.erreur ? T[demande.erreur] : '')}</p></div>
     <div class="f-piege" aria-hidden="true"><label>Laisser ce champ vide<input type="text" id="siteLien" name="rsn-verification" tabindex="-1" autocomplete="off"></label></div>
-    <div class="f-actions"><a class="f-bouton" href="/">${e(T.retourCarte)}</a><button type="submit" class="f-bouton principal droite">${e(T.recevoir)}</button></div>${htmlQuestion()}</form>`;
-  document.getElementById('demandeLien').addEventListener('submit', async (evenement) => {
-    evenement.preventDefault();
-    const courriel = document.getElementById('courrielLien').value.trim();
-    const erreur = document.getElementById('erreurLien');
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(courriel)) { erreur.textContent = T.courrielInvalide; return; }
-    const bouton = evenement.target.querySelector('button[type="submit"]');
-    bouton.disabled = true;
-    let ok = false; let ferme = null;
-    try {
-      const reponse = await fetch('/api/lien', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ courriel, but: adresse ? 'modifier' : 'proposer', adresse: adresse || undefined, site: document.getElementById('siteLien').value, langue: langueCourante() }),
-      });
-      ok = reponse.ok;
-      if (!ok) ferme = messageDeFermeture(reponse.status, await reponse.json().catch(() => ({})));
-    } catch (err) { ok = false; }
-    if (ferme) return afficherMessage(ferme);
-    if (ok) afficherLienEnvoye();
-    else { bouton.disabled = false; erreur.textContent = T.indisponible; }
-  });
+    <div class="f-actions"><a class="f-bouton" href="/">${e(T.retourCarte)}</a><button type="submit" class="f-bouton principal droite" ${demande.envoi ? 'disabled' : ''}>${e(T.recevoir)}</button></div>${htmlQuestion()}</form>`;
+}
+// L'envoi de la demande de lien. L'écouteur est délégué (voir plus bas) : l'écran peut être redessiné pendant l'envoi.
+async function envoyerDemandeDeLien() {
+  if (!demande || demande.envoi) return;
+  const ici = demande;
+  const adresse = adresseVisee();
+  const courriel = document.getElementById('courrielLien').value.trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(courriel)) { ici.erreur = 'courrielInvalide'; return dessinerDemandeDeLien(); }
+  const site = document.getElementById('siteLien').value;
+  ici.envoi = true; ici.erreur = null;
+  dessinerDemandeDeLien();
+  let ok = false; let ferme = null;
+  try {
+    const reponse = await fetch('/api/lien', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ courriel, but: adresse ? 'modifier' : 'proposer', adresse: adresse || undefined, site, langue: langueCourante() }),
+    });
+    ok = reponse.ok;
+    if (!ok) ferme = messageDeFermeture(reponse.status, await reponse.json().catch(() => ({})));
+  } catch (err) { ok = false; }
+  ici.envoi = false;
+  // La personne a quitté cet écran entre-temps : rien à redire.
+  if (demande !== ici || !ecran || !ecran.demandeDeLien) return undefined;
+  if (ferme) return afficherMessage(ferme);
+  if (ok) return afficherLienEnvoye();
+  ici.erreur = 'indisponible';
+  return dessinerDemandeDeLien();
 }
 
 // ─── Événements du formulaire (délégués : le formulaire est redessiné à chaque étape) ───
@@ -485,6 +501,7 @@ racine.addEventListener('click', (evenement) => {
   if (cible.id === 'precedent') { etat.etape -= 1; etat.erreurs = {}; etat.avis = null; garder(); return afficher({ haut: true }); }
 });
 racine.addEventListener('submit', (evenement) => {
+  if (evenement.target.id === 'demandeLien') { evenement.preventDefault(); envoyerDemandeDeLien(); return; }
   if (evenement.target.id !== 'formulaire') return;
   evenement.preventDefault();
   if (etat.envoi) return;
@@ -561,7 +578,7 @@ function appliquerLangue() {
   if (!ecran.formulaire) { ecran.dessiner(); return; }
   redireErreurs(ancien);
   const enAttente = [...racine.querySelectorAll('[data-ajout]')].map((entree) => [entree.dataset.ajout, entree.value]);
-  afficher();
+  afficher({ sansFocus: true });
   for (const [cle, valeur] of enAttente) { const entree = document.getElementById(`c-${cle}`); if (entree && valeur) entree.value = valeur; }
 }
 document.getElementById('boutonLangue').addEventListener('click', () => {

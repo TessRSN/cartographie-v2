@@ -11,13 +11,15 @@
  * d'un envoi) : ce qu'elle montre au public (erreurs de saisie, refus, panne) revient dans cette
  * langue ; sans elle, en français. Les textes modifiables (conditions, message de fermeture) sont
  * donnés dans les deux langues, la page choisit. Ce qui va au panneau (titre de la proposition) reste en français.
+ * Le corps d'un envoi n'est lu qu'après les contrôles d'installation, de méthode et d'origine (leurs
+ * refus restent en français) ; s'il est illisible, la réponse est celle d'une panne, en français.
  */
 const { verifier } = require('../lib/jetons');
 const { valeursDepuisFiche } = require('../lib/notion');
 const { CHAMPS, LIENS_AVEC_RESSOURCE, nettoyer, calculerChangements } = require('../public/js/champs.js');
 const { verifierImage } = require('../lib/images');
-const { ouvertes, origineSure, memeOrigine, corpsDe, langueDe, dependances, refusPour } = require('../lib/contributions');
-const { textes } = require('../public/js/texte.js');
+const { ouvertes, origineSure, memeOrigine, corpsDe, dependances, refusPour } = require('../lib/contributions');
+const { textes, langueDemandee } = require('../public/js/texte.js');
 const { lireEtatPublic } = require('../lib/reglages-site');
 
 const STATUT_ECARTEE = 'Écartée';
@@ -57,8 +59,10 @@ function adressesNouvelles(brut, porteurs, existants) {
 function creerGestionnaire(donnees) {
   return async function gestionnaire(req, res) {
     const env = (donnees && donnees.env) || process.env;
-    const langue = langueDe(req);
-    const S = textes(langue).serveur;
+    // Le français tant que la langue de la page n'est pas connue : l'adresse pour une lecture, le corps pour un envoi.
+    let langue = 'fr';
+    let S = textes(langue).serveur;
+    const parler = (annoncee) => { langue = langueDemandee(annoncee); S = textes(langue).serveur; };
     if (!ouvertes(env)) return res.status(404).json({ erreur: S.introuvable });
     if (req.method !== 'GET' && req.method !== 'POST') { res.setHeader('Allow', 'GET, POST'); return res.status(405).json({ erreur: S.methode }); }
     res.setHeader('Cache-Control', 'no-store');
@@ -67,11 +71,12 @@ function creerGestionnaire(donnees) {
     try {
       // L'état public, réglé dans le panneau : rien d'autre que ce que le formulaire montre.
       const public_ = await lireEtatPublic(d.reglages, env);
+      if (req.method === 'GET') parler(req.query && req.query.langue);
       if (req.method === 'GET' && req.query && req.query.etat && !req.query.jeton) {
         return res.status(200).json({ ouvertes: public_.ouvertes, message: public_.message, messageEn: public_.messageEn, conditions: public_.conditions, conditionsEn: public_.conditionsEn });
       }
-      const refus = refusPour(public_, langue);
       if (req.method === 'GET') {
+        const refus = refusPour(public_, langue);
         const charge = lireJeton(req.query && req.query.jeton, env);
         if (!charge) return expire(res, S);
         if (refus) return res.status(refus.statut).json(refus.corps);
@@ -101,6 +106,8 @@ function creerGestionnaire(donnees) {
       if (!memeOrigine(req)) return res.status(403).json({ erreur: S.refusee });
       const corps = corpsDe(req);
       if (!corps) return res.status(400).json({ erreur: S.illisible });
+      parler(corps.langue);
+      const refus = refusPour(public_, langue);
       const charge = lireJeton(corps.jeton, env);
       if (!charge) return expire(res, S);
       if (refus) return res.status(refus.statut).json(refus.corps);

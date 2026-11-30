@@ -759,7 +759,8 @@ const TEXTES = {
         messageAide: 'Laissez vide pour garder le message d’origine :',
         // La version anglaise, montrée quand le site est en anglais.
         messageEn: 'Le même message, en anglais',
-        messageEnAide: 'Montré quand le site est en anglais. Laissez vide pour garder le message anglais d’origine :',
+        messageEnAide: 'Montré quand le site est en anglais. Vide : le message français s’il a été modifié, sinon le message anglais d’origine :',
+        sansAnglais: 'Le texte français a été modifié et il n’y a pas de version anglaise : les visiteurs en anglais voient le texte français.',
       },
       conditions: {
         titre: 'Conditions de contribution',
@@ -768,9 +769,10 @@ const TEXTES = {
         estOrigine: 'C’est le texte d’origine.',
         // La version anglaise, montrée quand le site est en anglais.
         libelleEn: 'Le même texte, en anglais',
-        aideEn: 'Affiché quand le site est en anglais. Vide, c’est le texte anglais d’origine qui s’affiche.',
+        aideEn: 'Affiché quand le site est en anglais. Vide : le texte français s’il a été modifié, sinon le texte anglais d’origine.',
+        sansAnglais: 'Le texte français a été modifié et il n’y a pas de version anglaise : les visiteurs en anglais voient le texte français.',
         origineEn: 'Remettre le texte anglais d’origine',
-        estOrigineEn: 'C’est le texte anglais d’origine.',
+        estOrigineEn: 'Aucune version anglaise n’est enregistrée.',
         ecarteEn: 'Un texte anglais enregistré pour les conditions n’est plus valable : il est écarté, et c’est le texte anglais d’origine, montré ici, que le formulaire affiche.',
         ecarte: 'Un texte enregistré pour les conditions n’est plus valable : il est écarté, et c’est le texte d’origine, montré ici, que le formulaire affiche.',
       },

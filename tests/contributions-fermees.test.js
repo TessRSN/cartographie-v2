@@ -109,7 +109,7 @@ test('/api/lien : fermé, plus de lien pour proposer ni pour modifier, avec le m
   const b = banc({ reglages: FERME });
   for (const corps of [{ courriel: 'pat@exemple.org', but: 'proposer' }, { courriel: 'pat@exemple.org', but: 'modifier', adresse: 'cohorte-x' }]) {
     const res = await b.lien(corps);
-    assert.deepEqual([res.code, res.corps], [403, { code: 'contributions-fermees', erreur: 'De retour en janvier.', messages: { fr: 'De retour en janvier.', en: ORIGINE.messageFermeEn } }]);
+    assert.deepEqual([res.code, res.corps], [403, { code: 'contributions-fermees', erreur: 'De retour en janvier.', messages: { fr: 'De retour en janvier.', en: 'De retour en janvier.' } }]);
     assert.equal(res.entetes['Cache-Control'], 'no-store');
   }
   assert.equal(b.de('lienProposer').length, 0);
@@ -125,13 +125,13 @@ test('/api/proposition : fermé, le formulaire reçoit le message, et un envoi e
   const b = banc({ reglages: FERME });
   const j = jeton('proposer', { courriel: 'pat@exemple.org' });
   const lu = await b.lireFormulaire({ jeton: j });
-  assert.deepEqual([lu.code, lu.corps], [403, { code: 'contributions-fermees', erreur: 'De retour en janvier.', messages: { fr: 'De retour en janvier.', en: ORIGINE.messageFermeEn } }]);
+  assert.deepEqual([lu.code, lu.corps], [403, { code: 'contributions-fermees', erreur: 'De retour en janvier.', messages: { fr: 'De retour en janvier.', en: 'De retour en janvier.' } }]);
   const envoye = await b.proposer(ENVOI(j));
-  assert.deepEqual([envoye.code, envoye.corps], [403, { code: 'contributions-fermees', erreur: 'De retour en janvier.', messages: { fr: 'De retour en janvier.', en: ORIGINE.messageFermeEn } }]);
+  assert.deepEqual([envoye.code, envoye.corps], [403, { code: 'contributions-fermees', erreur: 'De retour en janvier.', messages: { fr: 'De retour en janvier.', en: 'De retour en janvier.' } }]);
   assert.equal(b.de('creerProposition').length, 0);
   assert.equal(b.de('consommerJeton').length, 0);
   assert.equal(b.de('propositionRecue').length, 0);
-  assert.deepEqual((await b.lireFormulaire({ etat: '1' })).corps, { ouvertes: false, message: 'De retour en janvier.', messageEn: ORIGINE.messageFermeEn, conditions: ORIGINE.conditions, conditionsEn: ORIGINE.conditionsEn });
+  assert.deepEqual((await b.lireFormulaire({ etat: '1' })).corps, { ouvertes: false, message: 'De retour en janvier.', messageEn: 'De retour en janvier.', conditions: ORIGINE.conditions, conditionsEn: ORIGINE.conditionsEn });
 });
 
 test('le formulaire lit le texte des conditions du serveur', async () => {

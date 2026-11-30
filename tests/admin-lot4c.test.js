@@ -83,8 +83,8 @@ test('enregistrer-reglages : fermer les contributions avec un message ; écrit, 
   const deps = { ...b.deps, limites: { ...b.deps.limites, async autoriserLien() { return true; } } };
   const appeler = async (g, req) => { const r = { code: null, corps: null, setHeader() {}, status(c) { this.code = c; return this; }, json(o) { this.corps = o; return this; } }; await g(req, r); return r; };
   const refus = await appeler(lien.creerGestionnaire(deps), { method: 'POST', query: {}, headers: { host: 'carto.exemple' }, body: { courriel: 'pat@exemple.org', but: 'proposer' } });
-  assert.deepEqual([refus.code, refus.corps], [403, { code: 'contributions-fermees', erreur: 'De retour en janvier.', messages: { fr: 'De retour en janvier.', en: ORIGINE.messageFermeEn } }]);
-  assert.deepEqual((await appeler(proposition.creerGestionnaire(deps), { method: 'GET', query: { etat: '1' }, headers: { host: 'carto.exemple' } })).corps, { ouvertes: false, message: 'De retour en janvier.', messageEn: ORIGINE.messageFermeEn, conditions: 'Mes nouvelles conditions, très longues et très précises.', conditionsEn: ORIGINE.conditionsEn });
+  assert.deepEqual([refus.code, refus.corps], [403, { code: 'contributions-fermees', erreur: 'De retour en janvier.', messages: { fr: 'De retour en janvier.', en: 'De retour en janvier.' } }]);
+  assert.deepEqual((await appeler(proposition.creerGestionnaire(deps), { method: 'GET', query: { etat: '1' }, headers: { host: 'carto.exemple' } })).corps, { ouvertes: false, message: 'De retour en janvier.', messageEn: 'De retour en janvier.', conditions: 'Mes nouvelles conditions, très longues et très précises.', conditionsEn: 'Mes nouvelles conditions, très longues et très précises.' });
   assert.equal((await b.lire('accueil')).code, 200, 'fermer les contributions ne ferme pas le panneau');
   assert.equal((await b.lire('accueil')).corps.envois.contributions, false, 'l\'accueil dit ce qui vaut pour le public');
   sansSecret(b);

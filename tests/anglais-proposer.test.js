@@ -58,14 +58,14 @@ function faussePage({ recherche = '', retenue = null, reponses, sansStockage = f
     const corps = options.body ? JSON.parse(options.body) : undefined;
     const query = Object.fromEntries(url.searchParams);
     appels.push({ methode: options.method || 'GET', chemin: url.pathname, query, corps });
-    const r = reponses(options.method || 'GET', url.pathname, query, corps) || { code: 404, donnees: {} };
+    const r = (await reponses(options.method || 'GET', url.pathname, query, corps)) || { code: 404, donnees: {} };
     return { status: r.code, ok: r.code >= 200 && r.code < 300, json: async () => JSON.parse(JSON.stringify(r.donnees)) };
   };
   const ecouteursFenetre = {};
   const fenetre = {
     document, location, fetch, console, URL, URLSearchParams, JSON, Math, Date, Object, Number, String, Array, Set, Map, Promise, RegExp, Error,
     history: { state: null, replaceState: (etat, titre, adresse) => { remplacements.push(adresse); location.search = adresse.includes('?') ? adresse.slice(adresse.indexOf('?')) : ''; } },
-    addEventListener: (nom, f) => { (ecouteursFenetre[nom] = ecouteursFenetre[nom] || []).push(f); }, scrollTo() {},
+    addEventListener: (nom, f) => { (ecouteursFenetre[nom] = ecouteursFenetre[nom] || []).push(f); }, defilements: [], scrollTo(...args) { this.defilements.push(args); },
   };
   if (sansStockage) Object.defineProperty(fenetre, 'localStorage', { get() { throw new Error('refusé'); } });
   else fenetre.localStorage = stockage;
@@ -81,6 +81,9 @@ function faussePage({ recherche = '', retenue = null, reponses, sansStockage = f
     langue: () => declencher(element('boutonLangue'), 'click', {}),
     cliquer: (bouton) => declencher(racine, 'click', { target: { closest: () => ({ type: 'button', id: '', dataset: {}, ...bouton }) } }),
     soumettre: () => declencher(racine, 'submit', { target: { id: 'formulaire' }, preventDefault() {} }),
+    // L'écran « Recevoir un lien ». Sans attendre la réponse : pour agir pendant l'envoi.
+    demanderLien: () => { const fini = declencher(racine, 'submit', { target: { id: 'demandeLien' }, preventDefault() {} }); return { fini }; },
+    racine, fenetre,
     saisir: (cible) => declencher(racine, 'input', { target: { dataset: {}, ...cible } }),
     revenir: async () => { for (const f of ecouteursFenetre.pageshow || []) await f({ persisted: true }); await repos(); },
     codeLangue: () => [element('codeLangue').textContent, element('boutonLangue').attributs.lang, element('boutonLangue').attributs['aria-label']],
@@ -263,4 +266,81 @@ test('proposer.html : textes marqués pour les deux langues, bouton de langue, m
   // Le lien de retour n'est pas le premier bouton du bandeau à être caché sur téléphone à la place du bouton de langue.
   const controles = html.slice(html.indexOf('<div class="header-controls">'), html.indexOf('</header>'));
   assert.ok(controles.indexOf('contribuer.retourCarte') < controles.indexOf('boutonLangue') && controles.indexOf('boutonLangue') < controles.indexOf('boutonTheme'));
+});
+
+// ─── Corrections après l'essai au navigateur et la relecture ───
+test('page /proposer : avec des erreurs affichées, la bascule ne déplace ni le focus ni la page', async () => {
+  const p = faussePage({ recherche: '?jeton=abc', reponses: ouvert() });
+  await p.repos();
+  await p.cliquer({ dataset: { type: 'Logiciel ou application' } });
+  // Le premier champ fautif, tel que le formulaire le cherche pour y poser le focus.
+  const gestes = [];
+  const fautif = { focus() { gestes.push('focus'); }, scrollIntoView() { gestes.push('defilement'); } };
+  p.racine.querySelector = (selecteur) => (/en-erreur/.test(selecteur) ? fautif : null);
+  await p.soumettre();
+  assert.deepEqual(gestes, ['focus', 'defilement'], 'après un envoi refusé, le focus va au champ à corriger');
+  gestes.length = 0; p.fenetre.defilements.length = 0;
+  let titre = 0;
+  p.element('titreEtape').focus = () => { titre += 1; };
+  await p.langue();
+  assert.ok(p.html().includes('This field is required.'), 'les erreurs sont redites');
+  assert.deepEqual(gestes, [], 'le focus reste sur le bouton de langue');
+  assert.deepEqual([titre, p.fenetre.defilements.length], [0, 0], 'la page ne défile pas');
+});
+
+test('page /proposer : une valeur écrite dans une liste sans être ajoutée n\'est pas perdue à la bascule', async () => {
+  const p = faussePage({ recherche: '?jeton=abc', reponses: ouvert() });
+  await p.repos();
+  await p.cliquer({ dataset: { type: 'Logiciel ou application' } });
+  // Ce que la personne a tapé dans « Mots-clés » et « Normes », sans appuyer sur Entrée.
+  p.racine.querySelectorAll = (selecteur) => (selecteur === '[data-ajout]' ? [{ dataset: { ajout: 'motsCles' }, value: 'irm de diffusion' }, { dataset: { ajout: 'normes' }, value: '' }] : []);
+  p.element('c-motsCles').value = '';
+  await p.langue();
+  assert.equal(p.element('c-motsCles').value, 'irm de diffusion');
+  assert.ok(p.html().includes('Keywords'));
+  // Rien n'est ajouté à la saisie pour autant : la valeur attend toujours.
+  assert.ok(!p.html().includes('irm de diffusion'));
+});
+
+test('page /proposer, « Recevoir un lien » : basculer pendant l\'envoi ne réactive pas le bouton et ne double pas l\'envoi', async () => {
+  let repondre;
+  const attente = new Promise((suite) => { repondre = suite; });
+  const reponses = (methode, chemin, query) => (chemin === '/api/lien' ? attente : ouvert()(methode, chemin, query));
+  const p = faussePage({ reponses });
+  await p.repos();
+  p.element('courrielLien').value = 'pat@exemple.org';
+  const envoi = p.demanderLien();
+  await p.repos();
+  assert.match(p.html(), /<button type="submit" class="f-bouton principal droite" disabled>Recevoir le lien<\/button>/);
+  await p.langue();
+  assert.match(p.html(), /<button type="submit" class="f-bouton principal droite" disabled>Send me the link<\/button>/, 'le bouton reste inactif pendant l\'envoi');
+  assert.ok(p.html().includes('value="pat@exemple.org"'), 'l\'adresse écrite reste dans le champ');
+  // Un second envoi pendant le premier ne part pas.
+  await p.demanderLien().fini;
+  assert.equal(p.appels.filter((a) => a.chemin === '/api/lien').length, 1);
+  assert.deepEqual(p.appels.find((a) => a.chemin === '/api/lien').corps, { courriel: 'pat@exemple.org', but: 'proposer', site: '', langue: 'fr' });
+  repondre({ code: 200, donnees: { ok: true } });
+  await envoi.fini;
+  await p.repos();
+  assert.ok(p.html().includes('If this address is valid, a link has just been sent to you.'), 'la suite arrive dans la langue du moment');
+});
+
+test('page /proposer, « Recevoir un lien » : le message affiché (adresse mal formée, panne) survit à la bascule, dans la nouvelle langue', async () => {
+  const reponses = (methode, chemin, query) => (chemin === '/api/lien' ? { code: 500, donnees: {} } : ouvert()(methode, chemin, query));
+  const p = faussePage({ reponses });
+  await p.repos();
+  p.element('courrielLien').value = 'pas un courriel';
+  await p.demanderLien().fini;
+  assert.ok(p.html().includes('<p class="erreur" id="erreurLien" role="alert">Cette adresse courriel n&#39;a pas la bonne forme.</p>'));
+  await p.langue();
+  assert.ok(p.html().includes('<p class="erreur" id="erreurLien" role="alert">This email address is not in the right format.</p>'));
+  assert.ok(p.html().includes('value="pas un courriel"'));
+  assert.equal(p.appels.filter((a) => a.chemin === '/api/lien').length, 0);
+  // Une panne : le message, puis le bouton de nouveau actif ; la bascule garde l'un et l'autre.
+  p.element('courrielLien').value = 'pat@exemple.org';
+  await p.demanderLien().fini;
+  assert.ok(p.html().includes('id="erreurLien" role="alert">The service is unavailable at the moment.'));
+  assert.match(p.html(), /<button type="submit" class="f-bouton principal droite" >Send me the link<\/button>/);
+  await p.langue();
+  assert.ok(p.html().includes('id="erreurLien" role="alert">Le service est indisponible pour le moment.'));
 });

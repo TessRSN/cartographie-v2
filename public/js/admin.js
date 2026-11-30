@@ -2376,8 +2376,14 @@ const anglaisDe = (d, cle) => d[cle] || SANS_ANGLAIS;
 // Les deux textes ont une version anglaise (messageFermeEn, conditionsEn), montrée quand le site est en anglais.
 const departReglages = (d) => ({
   ouvertes: d.contributions.choix, messageFerme: d.messageFerme.modifie ? d.messageFerme.texte : '', conditions: d.conditions.texte,
-  messageFermeEn: anglaisDe(d, 'messageFermeEn').modifie ? anglaisDe(d, 'messageFermeEn').texte : '', conditionsEn: anglaisDe(d, 'conditionsEn').texte,
+  // Vide : aucune version anglaise n'est enregistrée.
+  messageFermeEn: anglaisDe(d, 'messageFermeEn').modifie ? anglaisDe(d, 'messageFermeEn').texte : '', conditionsEn: anglaisDe(d, 'conditionsEn').modifie ? anglaisDe(d, 'conditionsEn').texte : '',
 });
+// Sans version anglaise, ce que lisent les visiteurs en anglais : le texte français s'il a été modifié, sinon le texte anglais d'origine.
+const vuEnAnglais = (d, cle) => (d[cle].modifie ? d[cle].texte : anglaisDe(d, `${cle}En`).origine);
+// Vrai quand le texte français a été modifié et que le champ anglais est vide : l'avertissement s'affiche sous ce champ.
+const sansAnglais = (d, cle, saisie) => !!d[cle].modifie && !String(saisie[`${cle}En`] || '').trim();
+const avisSansAnglais = (id, texte, montre) => `<div class="note warn" id="${id}" role="status"${montre ? '' : ' hidden'}>${e(texte)}</div>`;
 const saisieDesReglages = () => etat.rg.brouillon || departReglages(etat.reglages);
 // Vrai si un réglage est en cours d'écriture, sans être enregistré.
 function saisieReglages() {
@@ -2433,7 +2439,8 @@ function corpsReglages() {
         <p class="small">${e(C.enVigueur)} ${c.ouvertes ? `<span class="pill p-ok">${e(C.ouvertes)}</span>` : `<span class="pill p-warn">${e(C.fermees)}</span>`} ${e(source)} <span class="muted">${e(C.delai)}</span></p>
         <label class="f" for="rgMessage">${e(C.message)}<input type="text" id="rgMessage" maxlength="${Number(d.limites.messageFerme)}" value="${e(s.messageFerme)}" placeholder="${e(d.messageFerme.origine)}" autocomplete="off"${rg.erreurs.messageFerme ? ' aria-invalid="true"' : ''}${lecture}></label>${erreur('messageFerme')}
         <p class="muted small">${e(C.messageAide)} « ${e(d.messageFerme.origine)} »</p>
-        <label class="f" for="rgMessageEn">${e(C.messageEn)}<input type="text" id="rgMessageEn" lang="en" maxlength="${Number(d.limites.messageFerme)}" value="${e(s.messageFermeEn)}" placeholder="${e(messageEn.origine)}" autocomplete="off"${rg.erreurs.messageFermeEn ? ' aria-invalid="true"' : ''}${lecture}></label>${erreur('messageFermeEn')}
+        <label class="f" for="rgMessageEn">${e(C.messageEn)}<input type="text" id="rgMessageEn" lang="en" maxlength="${Number(d.limites.messageFerme)}" value="${e(s.messageFermeEn)}" placeholder="${e(vuEnAnglais(d, 'messageFerme'))}" autocomplete="off"${rg.erreurs.messageFermeEn ? ' aria-invalid="true"' : ''}${lecture}></label>${erreur('messageFermeEn')}
+        ${avisSansAnglais('gSansAnglaisMessage', C.sansAnglais, sansAnglais(d, 'messageFerme', s))}
         <p class="muted small">${e(C.messageEnAide)} <span lang="en">“${e(messageEn.origine)}”</span></p>
       </section>
       <section class="card"><h2>${e(K.titre)}</h2>
@@ -2442,7 +2449,8 @@ function corpsReglages() {
         <p class="muted small">${e(trace)}</p>
         ${m ? `<div class="row"><button type="button" class="btn sm" id="gOrigine" data-act="g-origine"${fige}${s.conditions === d.conditions.origine ? ' hidden' : ''}>${e(K.origine)}</button></div>` : ''}
         ${conditionsEn.ecarte ? `<div class="note warn">${e(K.ecarteEn)}</div>` : ''}
-        <label class="f" for="rgConditionsEn">${e(K.libelleEn)}<textarea class="notes" style="min-height:130px" id="rgConditionsEn" lang="en" maxlength="${Number(d.limites.conditions)}"${rg.erreurs.conditionsEn ? ' aria-invalid="true"' : ''}${lecture}>${e(s.conditionsEn)}</textarea></label>${erreur('conditionsEn')}
+        <label class="f" for="rgConditionsEn">${e(K.libelleEn)}<textarea class="notes" style="min-height:130px" id="rgConditionsEn" lang="en" maxlength="${Number(d.limites.conditions)}" placeholder="${e(vuEnAnglais(d, 'conditions'))}"${rg.erreurs.conditionsEn ? ' aria-invalid="true"' : ''}${lecture}>${e(s.conditionsEn)}</textarea></label>${erreur('conditionsEn')}
+        ${avisSansAnglais('gSansAnglaisConditions', K.sansAnglais, sansAnglais(d, 'conditions', s))}
         <p class="muted small">${e(K.aideEn)} ${e(traceEn)}</p>
         ${m ? `<div class="row"><button type="button" class="btn sm" id="gOrigineEn" data-act="g-origine-en"${fige}${s.conditionsEn === conditionsEn.origine ? ' hidden' : ''}>${e(K.origineEn)}</button></div>` : ''}
       </section>
@@ -2482,6 +2490,9 @@ function saisirReglage(cible) {
   const abandon = $('#gAbandon'); if (abandon) abandon.hidden = !saisieReglages();
   const origine = $('#gOrigine'); if (origine) origine.hidden = saisieDesReglages().conditions === etat.reglages.conditions.origine;
   const origineEn = $('#gOrigineEn'); if (origineEn) origineEn.hidden = saisieDesReglages().conditionsEn === anglaisDe(etat.reglages, 'conditionsEn').origine;
+  // L'avertissement « pas de version anglaise » suit ce qui est écrit dans le champ anglais.
+  const avisMessage = $('#gSansAnglaisMessage'); if (avisMessage) avisMessage.hidden = !sansAnglais(etat.reglages, 'messageFerme', saisieDesReglages());
+  const avisConditions = $('#gSansAnglaisConditions'); if (avisConditions) avisConditions.hidden = !sansAnglais(etat.reglages, 'conditions', saisieDesReglages());
 }
 // L'interrupteur des contributions : il ne part qu'avec « Enregistrer les réglages ».
 function basculerContributions(cible) {

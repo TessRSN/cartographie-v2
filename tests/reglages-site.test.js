@@ -194,7 +194,7 @@ test('enregistrer : fermer, puis rouvrir ; chaque réglage changé est écrit av
   const ferme = await m.site.enregistrer({ ouvertes: false, messageFerme: 'De retour en janvier.', conditions: ORIGINE.conditions, par: 'tess@exemple.ca' });
   assert.deepEqual(ferme, { ok: true, change: { contributions: 'fermees', messageFerme: true, conditions: false, messageFermeEn: false, conditionsEn: false } });
   assert.deepEqual(m.ecrits(), { contributionsOuvertes: false, messageFerme: 'De retour en janvier.' });
-  assert.deepEqual(await lireEtatPublic(m.socle, OUI), { ouvertes: false, source: 'panneau', message: 'De retour en janvier.', messageEn: ORIGINE.messageFermeEn, conditions: ORIGINE.conditions, conditionsEn: ORIGINE.conditionsEn });
+  assert.deepEqual(await lireEtatPublic(m.socle, OUI), { ouvertes: false, source: 'panneau', message: 'De retour en janvier.', messageEn: 'De retour en janvier.', conditions: ORIGINE.conditions, conditionsEn: ORIGINE.conditionsEn });
   const rouvre = await m.site.enregistrer({ ouvertes: true, par: 'tess@exemple.ca' });
   assert.deepEqual(rouvre, { ok: true, change: { contributions: 'ouvertes', messageFerme: false, conditions: false, messageFermeEn: false, conditionsEn: false } });
   assert.equal(m.ecrits().contributionsOuvertes, true);

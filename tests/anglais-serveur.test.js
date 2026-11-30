@@ -67,11 +67,12 @@ function banc({ env = ENV, reglages = {}, brut = {}, pannes = {}, panneNotion = 
     lien: (body, extra) => appeler(lien.creerGestionnaire(deps), requete('POST', { body, ...extra })),
     lireFormulaire: (query) => appeler(proposition.creerGestionnaire(deps), requete('GET', { query })),
     proposer: (body, extra) => appeler(proposition.creerGestionnaire(deps), requete('POST', { body, ...extra })),
+    brut: (nom, req) => appeler((nom === 'lien' ? lien : proposition).creerGestionnaire(deps), req),
     route: (nom, methode, extra) => appeler((nom === 'lien' ? lien : proposition).creerGestionnaire(deps), requete(methode, extra)),
   };
 }
 const ENVOI = (j, extra = {}) => ({ jeton: j, genre: 'nouvelle', valeurs: NOUVELLE, nomProposant: 'Pat', lienAvecRessource: 'aucun', conditions: true, ...extra });
-const FERME = { contributionsOuvertes: false, messageFerme: 'De retour en janvier.' };
+const FERME = { contributionsOuvertes: false, messageFerme: 'De retour en janvier.', messageFermeEn: 'Back in January.' };
 const S = { fr: TEXTES.serveur, en: TEXTES_EN.serveur };
 
 // ─── /api/lien ───
@@ -107,21 +108,21 @@ test('/api/lien : fermé, le message de l\'équipe dans la langue annoncée, et 
   const b = banc({ reglages: FERME });
   const fr = await b.lien({ courriel: 'pat@exemple.org', but: 'proposer' });
   const en = await b.lien({ courriel: 'pat@exemple.org', but: 'modifier', adresse: 'cohorte-x', langue: 'en' });
-  const messages = { fr: 'De retour en janvier.', en: TEXTES_EN.contribuer.fermees };
+  const messages = { fr: 'De retour en janvier.', en: 'Back in January.' };
   assert.deepEqual([fr.code, fr.corps], [403, { code: 'contributions-fermees', erreur: 'De retour en janvier.', messages }]);
-  assert.deepEqual([en.code, en.corps], [403, { code: 'contributions-fermees', erreur: TEXTES_EN.contribuer.fermees, messages }]);
+  assert.deepEqual([en.code, en.corps], [403, { code: 'contributions-fermees', erreur: 'Back in January.', messages }]);
   assert.equal(b.de('lienProposer').length, 0);
 });
 
-test('routes : méthode refusée ou demande d\'un autre site, dans la langue annoncée', async () => {
+test('routes : méthode refusée, demande d\'un autre site ou installation fermée, avant toute lecture du corps', async () => {
   const b = banc();
-  assert.deepEqual((await b.route('lien', 'GET', { query: { langue: 'en' } })).corps, { erreur: 'Method not allowed.' });
-  assert.deepEqual((await b.route('lien', 'GET', {})).corps, { erreur: 'Méthode non permise.' });
-  assert.deepEqual((await b.lien({ courriel: 'a@b.org', but: 'proposer', langue: 'en' }, { headers: { origin: 'https://ailleurs.exemple' } })).corps, { erreur: 'Request refused.' });
-  assert.deepEqual((await b.route('proposition', 'PUT', { body: { langue: 'en' } })).corps, { erreur: 'Method not allowed.' });
-  assert.deepEqual((await b.proposer(ENVOI(jeton('proposer', { courriel: 'p@exemple.org' }), { langue: 'en' }), { headers: { origin: 'https://ailleurs.exemple' } })).corps, { erreur: 'Request refused.' });
+  // Ces refus tombent avant la lecture du corps : aucune page ne les montre, ils restent en français.
+  assert.deepEqual((await b.route('lien', 'GET', { query: { langue: 'en' } })).corps, { erreur: 'Méthode non permise.' });
+  assert.deepEqual((await b.lien({ courriel: 'a@b.org', but: 'proposer', langue: 'en' }, { headers: { origin: 'https://ailleurs.exemple' } })).corps, { erreur: 'Demande refusée.' });
+  assert.deepEqual((await b.route('proposition', 'PUT', { body: { langue: 'en' } })).corps, { erreur: 'Méthode non permise.' });
+  assert.deepEqual((await b.proposer(ENVOI(jeton('proposer', { courriel: 'p@exemple.org' }), { langue: 'en' }), { headers: { origin: 'https://ailleurs.exemple' } })).corps, { erreur: 'Demande refusée.' });
   const ferme = banc({ env: { ...ENV, CONTRIBUTIONS: '' } });
-  assert.deepEqual((await ferme.lien({ courriel: 'a@b.org', but: 'proposer', langue: 'en' })).corps, { erreur: 'Not found.' });
+  assert.deepEqual((await ferme.lien({ courriel: 'a@b.org', but: 'proposer', langue: 'en' })).corps, { erreur: 'Introuvable.' });
   assert.deepEqual((await ferme.lireFormulaire({ jeton: 'x' })).corps, { erreur: 'Introuvable.' });
 });
 
@@ -208,11 +209,11 @@ test('/api/proposition : panne, le message dans la langue annoncée', async () =
 test('/api/proposition : fermé ou indisponible, le message dans la langue annoncée et les deux versions', async () => {
   const b = banc({ reglages: FERME });
   const j = jeton('proposer', { courriel: 'pat@exemple.org' });
-  const messages = { fr: 'De retour en janvier.', en: TEXTES_EN.contribuer.fermees };
-  assert.deepEqual((await b.lireFormulaire({ jeton: j, langue: 'en' })).corps, { code: 'contributions-fermees', erreur: TEXTES_EN.contribuer.fermees, messages });
-  assert.deepEqual((await b.proposer(ENVOI(j, { langue: 'en' }))).corps, { code: 'contributions-fermees', erreur: TEXTES_EN.contribuer.fermees, messages });
+  const messages = { fr: 'De retour en janvier.', en: 'Back in January.' };
+  assert.deepEqual((await b.lireFormulaire({ jeton: j, langue: 'en' })).corps, { code: 'contributions-fermees', erreur: 'Back in January.', messages });
+  assert.deepEqual((await b.proposer(ENVOI(j, { langue: 'en' }))).corps, { code: 'contributions-fermees', erreur: 'Back in January.', messages });
   assert.deepEqual((await b.proposer(ENVOI(j))).corps, { code: 'contributions-fermees', erreur: 'De retour en janvier.', messages });
-  assert.deepEqual((await b.lireFormulaire({ etat: '1' })).corps, { ouvertes: false, message: 'De retour en janvier.', messageEn: TEXTES_EN.contribuer.fermees, conditions: TEXTES.contribuer.conditions, conditionsEn: TEXTES_EN.contribuer.conditions });
+  assert.deepEqual((await b.lireFormulaire({ etat: '1' })).corps, { ouvertes: false, message: 'De retour en janvier.', messageEn: 'Back in January.', conditions: TEXTES.contribuer.conditions, conditionsEn: TEXTES_EN.contribuer.conditions });
   // Par précaution (réglage illisible) : « indisponibles », dans les deux langues.
   const doute = banc({ brut: { contributionsOuvertes: 'pas du json' } });
   const precaution = { fr: TEXTES.contribuer.indisponibles, en: TEXTES_EN.contribuer.indisponibles };
@@ -240,4 +241,30 @@ test('le serveur ne touche jamais à la langue courante du processus', async () 
   for (const fichier of ['api/lien.js', 'api/proposition.js', 'lib/contributions.js', 'lib/images.js']) {
     assert.ok(!/definirLangue|amorcerLangue/.test(fs.readFileSync(path.join(__dirname, '..', fichier), 'utf8')), fichier);
   }
+});
+
+// ─── Corrections après la relecture ───
+test('le corps n\'est lu qu\'après les contrôles : une demande au JSON invalide reçoit la même réponse qu\'avant', async () => {
+  // Chez l'hébergeur, lire « body » lève quand le JSON est invalide.
+  let lectures = 0;
+  const casse = (method, extra = {}) => ({ method, query: {}, headers: { host: 'carto.exemple', 'x-real-ip': '10.0.0.1' }, get body() { lectures += 1; throw new Error('JSON invalide'); }, ...extra });
+  const avecOrigine = (method) => { const req = casse(method); req.headers = { ...req.headers, origin: 'https://ailleurs.exemple' }; return req; };
+  const b = banc();
+  const ferme = banc({ env: { ...ENV, CONTRIBUTIONS: '' } });
+  // Refusées avant toute lecture du corps, comme avant : installation fermée, méthode, autre site.
+  for (const nom of ['lien', 'proposition']) {
+    assert.deepEqual([(await ferme.brut(nom, casse('POST'))).code, (await ferme.brut(nom, casse('POST'))).corps], [404, { erreur: 'Introuvable.' }], nom);
+    assert.deepEqual((await b.brut(nom, casse('PUT'))).corps, { erreur: 'Méthode non permise.' }, nom);
+    assert.deepEqual([(await b.brut(nom, avecOrigine('POST'))).code, (await b.brut(nom, avecOrigine('POST'))).corps], [403, { erreur: 'Demande refusée.' }], nom);
+  }
+  assert.equal(lectures, 0, 'aucun de ces refus ne lit le corps');
+  // Une lecture du formulaire (GET) ne lit jamais le corps.
+  const lu = await b.brut('proposition', casse('GET', { query: { jeton: jeton('proposer', { courriel: 'pat@exemple.org' }), langue: 'en' } }));
+  assert.equal(lu.code, 200);
+  assert.equal(lectures, 0);
+  // Un envoi illisible : /api/proposition répond 502 en français, /api/lien laisse remonter l'erreur, comme avant.
+  const envoi = await b.brut('proposition', casse('POST'));
+  assert.deepEqual([envoi.code, envoi.corps], [502, { erreur: 'Le service est indisponible pour le moment. Réessayez dans quelques minutes.' }]);
+  await assert.rejects(b.brut('lien', casse('POST')), /JSON invalide/);
+  assert.equal(b.appels.length, 0);
 });
