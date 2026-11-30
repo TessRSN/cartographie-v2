@@ -12,7 +12,7 @@ Le [bottin des membres](https://bottin.rsn.quebec/) du RSN est un outil distinct
 
 ### Une seule page : la recherche, les filtres, le graphe ou la carte, puis les fiches
 
-L'accueil s'ouvre sur le graphe des connexions ; un interrupteur le remplace par la carte. À gauche, les cinq types de ressources servent de filtre : jeu de données, catalogue, plateforme, logiciel, service. La barre de recherche, dans le bandeau, comprend les noms, les sujets et les porteurs, et tolère les fautes de frappe. Six filtres à choix multiples croisent le mode d'accès, le porteur, l'état, la portée, la langue et les normes. Tout ce qui est filtré l'est partout à la fois : dans le graphe, sur la carte et dans la liste. Le site existe en mode clair et en mode sombre.
+L'accueil s'ouvre sur le graphe des connexions ; un interrupteur le remplace par la carte. À gauche, les cinq types de ressources servent de filtre : jeu de données, catalogue, plateforme, logiciel, service. La barre de recherche, dans le bandeau, comprend les noms, les sujets et les porteurs, et tolère les fautes de frappe. Six filtres à choix multiples croisent le mode d'accès, le porteur, l'état, la portée, la langue et les normes. Tout ce qui est filtré l'est partout à la fois : dans le graphe, sur la carte et dans la liste. Le site existe en mode clair et en mode sombre, en français et en anglais : un bouton FR / EN, dans le bandeau, change la langue de l'interface et du formulaire sans recharger la page (le choix est retenu par le navigateur ; `?lang=en` dans l'adresse le force). Le contenu des fiches reste dans la langue où il a été écrit.
 
 ![L'accueil de la cartographie : recherche, filtres, types de ressources et graphe des connexions](img/readme-accueil.png)
 
@@ -96,7 +96,7 @@ Des pages HTML sans cadriciel ni étape de compilation, et des fonctions héberg
 | `public/js/recherche.js` | la recherche, les suggestions et les chiffres du bandeau (fonctions pures, avec essais) |
 | `public/js/carte.js`, `public/js/graphe.js` | la carte et le graphe |
 | `public/js/fiche.js` | le rendu d'une fiche, commun au navigateur et au serveur |
-| `public/js/texte.js` | les textes de l'interface, l'échappement, les filtres |
+| `public/js/texte.js` | les textes de l'interface en français (`TEXTES`) et en anglais (`TEXTES_EN`), la langue courante, les libellés anglais des listes, l'échappement, les filtres |
 | `public/js/mots-cles.js`, `public/js/connexions.js` | le rapprochement des ressources par mots-clés (repris du bottin) |
 | `public/js/libelles-sujets.js` | les libellés français et anglais des sujets regroupés (graphe par sujets, sujets communs, portrait, suggestions) |
 | `lib/notion.js` | la lecture des bases Notion ; seul fichier qui connaît les noms de colonnes |

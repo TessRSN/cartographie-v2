@@ -330,7 +330,7 @@ test('libelleSujet : la table dans la langue demandée, sinon l\'écriture la pl
   assert.equal(libelleSujet(inconnu, 'fr', []), '');
 });
 
-test('langueDuSite : le français tant que le bouton de langue n\'existe pas', () => {
+test('langueDuSite : le français par défaut (la langue courante du site, tenue par texte.js)', () => {
   assert.equal(langueDuSite(), 'fr');
 });
 

@@ -146,7 +146,7 @@ function formeSujet(s, sombre) {
     : (sombre ? { fond: 'rgba(42,67,101,0.78)', vif: 'rgba(59,98,150,0.92)', texte: '#dbeafe' } : { fond: 'rgba(226,238,252,0.86)', vif: 'rgba(199,222,247,0.96)', texte: '#1a365d' });
   const lisere = sombre ? 'rgba(255,255,255,0.14)' : 'rgba(255,255,255,0.9)';
   return {
-    id: s.id, shape: 'box', label: s.nom, title: `${s.nom} · ${TEXTES.graphe.ressourcesDuSujet(s.nombre)}`,
+    id: s.id, shape: 'box', label: s.nom, title: `${s.nom} · ${textes().graphe.ressourcesDuSujet(s.nombre)}`,
     margin: { top: 14, bottom: 14, left: 24, right: 24 }, borderWidth: 1.5, borderWidthSelected: 1.5, shapeProperties: { borderRadius: 40 },
     widthConstraint: { maximum: 460 }, mass: 4,
     // Au survol ou au clic, la bulle change de teinte mais son texte ne passe pas en gras : sa taille ne bouge pas.
@@ -196,7 +196,7 @@ function couleurLogo(hex) {
 function faireLien(l, couleur) {
   return {
     id: `${l.a}|${l.b}`, from: l.a, to: l.b, value: l.poids, mots: l.motsCommuns,
-    title: mode === 'sujets' ? undefined : `${TEXTES.graphe.sujetsCommuns} : ${l.motsCommuns.join(' · ')}`,
+    title: mode === 'sujets' ? undefined : `${textes().graphe.sujetsCommuns}${textes().deuxPoints}${l.motsCommuns.join(' · ')}`,
     color: { color: couleur, highlight: '#a855f7', hover: '#a855f7' },
     // Le bottin divise par 6 des scores de 4 à 50 ; ici les scores vont de 1,6 à 16 environ.
     width: Math.min(0.5 + l.poids / 2.5, 4),
@@ -359,15 +359,15 @@ function afficherPanneauLiens(adresse, voisines) {
   titre.appendChild(nom);
   const fermer = document.createElement('button');
   fermer.type = 'button'; fermer.className = 'member-modal-close'; fermer.textContent = '×';
-  fermer.title = TEXTES.graphe.fermerLiens; fermer.setAttribute('aria-label', TEXTES.graphe.fermerLiens);
+  fermer.title = textes().graphe.fermerLiens; fermer.setAttribute('aria-label', textes().graphe.fermerLiens);
   fermer.addEventListener('click', relacher);
   entete.append(titre, fermer);
   const fiche = document.createElement('a');
-  fiche.className = 'card-action'; fiche.href = `/ressource/${adresse}`; fiche.dataset.fiche = adresse; fiche.textContent = TEXTES.liste.voirFiche;
+  fiche.className = 'card-action'; fiche.href = `/ressource/${adresse}`; fiche.dataset.fiche = adresse; fiche.textContent = textes().liste.voirFiche;
   const aide = document.createElement('p'); aide.className = 'panneau-aide';
-  if (noeud.estSujet) { fiche.hidden = true; aide.textContent = TEXTES.graphe.ressourcesDuSujet(voisines.length); }
-  else if (g.mode === 'sujets') aide.textContent = TEXTES.graphe.porteSur(voisines.length);
-  else aide.textContent = voisines.length ? TEXTES.graphe.relieeA(voisines.length) : TEXTES.graphe.sansLien;
+  if (noeud.estSujet) { fiche.hidden = true; aide.textContent = textes().graphe.ressourcesDuSujet(voisines.length); }
+  else if (g.mode === 'sujets') aide.textContent = textes().graphe.porteSur(voisines.length);
+  else aide.textContent = voisines.length ? textes().graphe.relieeA(voisines.length) : textes().graphe.sansLien;
   const liste = document.createElement('ul');
   const normesChoisie = new Set((ressource.normes || []).map((n) => String(n).toLowerCase()));
   for (const { lien, autre } of voisines) {
@@ -416,8 +416,8 @@ function appliquerFiltres() {
   g.noeudsDS.update(majs);
   const liensMontres = g.liens.filter((l) => montres.has(l.from) && (montres.has(l.to) || g.mode === 'sujets')).length;
   $('compteConnexions').textContent = g.mode === 'sujets'
-    ? TEXTES.graphe.compteSujets(montres.size, sujetsMontres, g.sansSujet)
-    : TEXTES.graphe.compte(montres.size, liensMontres);
+    ? textes().graphe.compteSujets(montres.size, sujetsMontres, g.sansSujet)
+    : textes().graphe.compte(montres.size, liensMontres);
   // Une ressource choisie reste mise en avant tant qu'elle est affichée ; sinon son panneau se referme.
   if (choisie) { if (montres.has(choisie)) choisir(choisie); else { choisie = null; $('panneauLiens').classList.add('hidden'); } }
 
@@ -511,7 +511,7 @@ function construire() {
       id: n.adresse,
       label: n.nom.length > 30 ? n.nom.slice(0, 28) + '…' : n.nom,
       // Le porteur n'est pas répété quand il porte le même nom que la ressource.
-      title: [n.nom, n.type ? TEXTES.typesCourts[cleDuType] || n.type : '', porteur && porteur !== n.nom ? porteur : ''].filter(Boolean).join(' · '),
+      title: [n.nom, n.type ? textes().typesCourts[cleDuType] : '', porteur && porteur !== n.nom ? porteur : ''].filter(Boolean).join(' · '),
       // En mode sujets, les ressources sont plus petites : ce sont les sujets qu'on lit d'abord.
       size: parSujets ? (logo ? 20 : 15) : tailleNoeud(g.degre.get(n.adresse) || 0, !!logo),
       font: police(sombre),
@@ -575,12 +575,12 @@ function afficher() {
   if (typeof vis === 'undefined' || !vis.Network) {
     zone.classList.add('hidden');
     attente.classList.remove('hidden');
-    attente.firstElementChild.textContent = TEXTES.graphe.indisponible;
+    attente.firstElementChild.textContent = textes().graphe.indisponible;
     return;
   }
   if (affichageEnCours) return;
   affichageEnCours = true;
-  attente.firstElementChild.textContent = TEXTES.graphe.calcul;
+  attente.firstElementChild.textContent = textes().graphe.calcul;
   attente.classList.remove('hidden');
   zone.classList.add('hidden');
   // Délai maximal de 400 ms : sans lui, la suite attendrait un moment de repos du navigateur qui peut ne pas venir.
@@ -593,9 +593,30 @@ function afficher() {
   });
 }
 
+// Changement de langue : la légende, l'explication et la fenêtre d'aide sont redites. Les libellés
+// des points, des traits et des sujets sont écrits à la construction du graphe : la copie gardée (g)
+// est oubliée, et le graphe est reconstruit dans la nouvelle langue, tout de suite s'il est affiché,
+// sinon à son prochain affichage.
+function changerLangue(etat) {
+  legende();
+  majMode();
+  if ($('fenetreAide').open) remplirAide();
+  g = null;
+  choisie = null; $('panneauLiens').classList.add('hidden');
+  if (!etat.pret || etat.vue !== 'connexions') return;
+  // La ressource centrée par « Voir ses connexions » le reste dans le graphe reconstruit.
+  if (etat.centree) aCentrer = etat.centree;
+  // Graphe à l'écran : il est refait sur place, sans cacher sa zone. La cacher le temps du calcul
+  // raccourcissait la page, qui remontait alors en haut.
+  const zone = $('zoneConnexions');
+  if (typeof vis !== 'undefined' && vis.Network && !zone.classList.contains('hidden') && !affichageEnCours) construire();
+  else afficher();
+}
+
 function suivre(etat, motif) {
   const zone = $('zoneConnexions');
   if (motif === 'theme') { appliquerTheme(); return; }
+  if (motif === 'langue') { changerLangue(etat); return; }
   if (etat.vue !== 'connexions') {
     zone.classList.add('hidden');
     $('chargementConnexions').classList.add('hidden');
@@ -611,21 +632,24 @@ function suivre(etat, motif) {
 // ─── Légende, aide, réglages ───
 function legende() {
   $('legendeGraphe').innerHTML = Object.values(CLES_TYPE).map((cleDuType) =>
-    `<li class="type-${cleDuType}">${puceType(cleDuType)}${echapper(TEXTES.typesCourts[cleDuType])}</li>`).join('');
+    `<li class="type-${cleDuType}">${puceType(cleDuType)}${echapper(textes().typesCourts[cleDuType])}</li>`).join('');
 }
 
-// Fenêtre d'explication : construite par le DOM (textContent), sans HTML injecté.
-function ouvrirAide() {
+// Fenêtre d'explication : construite par le DOM (textContent), sans HTML injecté, dans la langue courante.
+function remplirAide() {
   const boite = $('contenuAide');
   boite.textContent = '';
-  const titre = document.createElement('h2'); titre.id = 'titreAide'; titre.className = 'aide-titre'; titre.textContent = TEXTES.aide.titre;
-  const chapeau = document.createElement('p'); chapeau.className = 'aide-chapeau'; chapeau.textContent = TEXTES.aide.chapeau;
+  const titre = document.createElement('h2'); titre.id = 'titreAide'; titre.className = 'aide-titre'; titre.textContent = textes().aide.titre;
+  const chapeau = document.createElement('p'); chapeau.className = 'aide-chapeau'; chapeau.textContent = textes().aide.chapeau;
   boite.append(titre, chapeau);
-  for (const [intertitre, texte] of TEXTES.aide.sections) {
+  for (const [intertitre, texte] of textes().aide.sections) {
     const h = document.createElement('h3'); h.className = 'aide-section'; h.textContent = intertitre;
     const p = document.createElement('p'); p.className = 'aide-texte'; p.textContent = texte;
     boite.append(h, p);
   }
+}
+function ouvrirAide() {
+  remplirAide();
   const fenetre = $('fenetreAide');
   if (typeof fenetre.showModal === 'function') fenetre.showModal(); else fenetre.setAttribute('open', '');
   $('fermerAide').focus();
@@ -653,7 +677,7 @@ function majMode() {
     b.classList.toggle('active', actif); b.setAttribute('aria-pressed', actif ? 'true' : 'false');
   });
   $('zoneConnexions').classList.toggle('mode-sujets', mode === 'sujets');
-  $('texteIntroConnexions').textContent = mode === 'sujets' ? TEXTES.graphe.introSujets : TEXTES.graphe.intro;
+  $('texteIntroConnexions').textContent = mode === 'sujets' ? textes().graphe.introSujets : textes().graphe.intro;
 }
 document.querySelectorAll('[data-mode-graphe]').forEach((b) => b.addEventListener('click', () => {
   if (b.dataset.modeGraphe === mode) return;

@@ -134,10 +134,11 @@ const PAIRES = [
 const LIBELLES_SUJETS = {};
 for (const [fr, en] of PAIRES) LIBELLES_SUJETS[outils.cleMotCle(fr)] = { fr, en };
 
-// Langue des libellés regroupés. C'est le seul endroit à brancher quand le bouton de langue
-// existera : app.js et graphe.js passent tous par ici.
+// Langue des libellés regroupés : la langue courante du site, tenue par texte.js (le français tant
+// qu'une page ne l'a pas changée). app.js et graphe.js passent tous par ici.
 function langueDuSite() {
-  return 'fr';
+  const textes = (typeof module !== 'undefined' && module.exports) ? require('./texte.js') : racine;
+  return typeof textes.langueCourante === 'function' ? textes.langueCourante() : 'fr';
 }
 
 // Libellé d'un sujet regroupé : celui de la table dans la langue demandée ; sinon l'écriture

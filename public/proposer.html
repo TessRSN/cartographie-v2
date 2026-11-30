@@ -14,21 +14,26 @@
 <body class="page-formulaire">
 
 <header class="header">
-    <a href="/" class="header-home" aria-label="Retour à l'accueil de la cartographie"><img class="header-logo" src="/logo-rsn-blanc.webp" width="150" height="40" alt="Logo du RSN"></a>
+    <a href="/" class="header-home" data-texte-aria="accueil" aria-label="Retour à l'accueil de la cartographie"><img class="header-logo" src="/logo-rsn-blanc.webp" width="150" height="40" data-texte-alt="logo" alt="Logo du RSN"></a>
     <div class="header-main">
-        <div class="header-title"><h1>Cartographie des ressources en santé numérique</h1></div>
+        <div class="header-title"><h1 data-texte="titre">Cartographie des ressources en santé numérique</h1></div>
     </div>
     <div class="header-controls">
-        <a class="header-btn" href="/">Retour à la cartographie</a>
-        <button type="button" class="header-btn" id="boutonTheme" aria-label="Changer de mode clair ou sombre">
+        <a class="header-btn" href="/" data-texte="contribuer.retourCarte">Retour à la cartographie</a>
+        <!-- Bouton de langue : il montre la langue vers laquelle on va (« EN » sur la page française), comme sur le site. -->
+        <button type="button" class="header-btn header-langue" id="boutonLangue" lang="en" aria-label="Switch to English" title="Switch to English">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+            <span id="codeLangue" aria-hidden="true">EN</span>
+        </button>
+        <button type="button" class="header-btn" id="boutonTheme" aria-label="Passer au mode sombre">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
         </button>
     </div>
 </header>
 
 <main class="formulaire-page" id="proposer">
-    <p class="formulaire-attente">Chargement…</p>
-    <noscript><p class="formulaire-attente">Ce formulaire a besoin de JavaScript.</p></noscript>
+    <p class="formulaire-attente" data-texte="contribuer.chargement">Chargement…</p>
+    <noscript><p class="formulaire-attente">Ce formulaire a besoin de JavaScript. <span lang="en">This form requires JavaScript.</span></p></noscript>
 </main>
 
 <script src="/js/texte.js"></script>

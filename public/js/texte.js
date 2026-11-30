@@ -5,12 +5,19 @@
 (function (racine) {
 'use strict';
 
-// Tous les textes de l'interface, pour l'ajout ultérieur de l'anglais.
+// Tous les textes de l'interface, en français. Le jeu anglais (TEXTES_EN, plus bas) a la même forme
+// pour toute la partie publique ; le panneau d'administration (section « panneau ») reste en français.
+// Le code public ne lit jamais TEXTES directement : il passe par textes(), qui rend le jeu de la langue courante.
 // Dans gabarit.html, un élément marqué data-texte="chemin.de.la.cle" reçoit le texte correspondant.
 const TEXTES = {
   nomSite: 'Cartographie du RSN',
   titre: 'Cartographie des ressources en santé numérique',
   titreOnglet: (nom) => `${nom} | Cartographie du RSN`,
+  titreAccueil: 'Cartographie des ressources en santé numérique | RSN',
+  // Ce qui sépare un libellé de sa valeur (« Portée : Le Québec »).
+  deuxPoints: ' : ',
+  // Le bouton de langue montre la langue vers laquelle on va : son libellé est écrit dans cette langue.
+  langue: { code: 'EN', nom: 'Switch to English', attribut: 'en' },
   reseau: 'Réseau santé numérique',
   sousTitre: 'Jeux de données, catalogues, plateformes, logiciels, et services ouverts aux équipes du Québec.',
   recherche: 'Rechercher une ressource, un sujet, un porteur…',
@@ -27,7 +34,7 @@ const TEXTES = {
     tous: 'Tous', effacer: 'Tout réinitialiser', retirer: 'Retirer', horsCarte: 'En ligne ou hors Québec',
   },
   // Étiquettes de la sélection en cours, affichées sur la carte ou le graphe et au-dessus de la liste.
-  selection: { titre: 'Sélection en cours', recherche: 'Recherche', connexions: 'Connexions de' },
+  selection: { titre: 'Sélection en cours', recherche: 'Recherche', connexions: (nom) => `Connexions de : ${nom}` },
   // Étiquette d'accès d'une carte de fiche : « Accès : Ouvert », « Accès : non précisé par la ressource ».
   acces: (mode) => `Accès : ${/^non précisé/i.test(mode) ? mode.charAt(0).toLowerCase() + mode.slice(1) : mode}`,
   autresSujets: (n) => (n > 1 ? `${n} autres sujets` : '1 autre sujet'),
@@ -736,7 +743,7 @@ const TEXTES = {
       sansBaseCourt: 'La base « Réglages » n’est pas branchée : rien n’a été enregistré.',
       illisible: 'Les réglages n’ont pas pu être lus pour le moment. Par précaution, les contributions du public sont tenues fermées tant qu’ils ne sont pas relus. Réessayez dans un instant.',
       perime: 'La base « Réglages » ne répond pas pour le moment : les valeurs montrées ici sont les dernières lues, elles ne sont peut-être plus à jour. Rien ne peut être enregistré tant qu’elle ne répond pas. Réessayez dans un instant.',
-      noms: { ouvertes: 'l’ouverture des contributions', messageFerme: 'le message de fermeture', conditions: 'le texte des conditions' },
+      noms: { ouvertes: 'l’ouverture des contributions', messageFerme: 'le message de fermeture', conditions: 'le texte des conditions', messageFermeEn: 'le message de fermeture en anglais', conditionsEn: 'le texte anglais des conditions' },
       conflit: (noms) => `Une autre personne vient de changer ${[].concat(noms || []).join(' et ') || 'ces réglages'} : rien n’a été enregistré. L’écran montre maintenant sa version ; le reste de votre saisie est gardé. Vérifiez, puis enregistrez de nouveau.`,
       contributions: {
         titre: 'Contributions du public',
@@ -750,12 +757,23 @@ const TEXTES = {
         delai: 'Le site suit en quelques minutes.',
         message: 'Message quand les contributions sont fermées',
         messageAide: 'Laissez vide pour garder le message d’origine :',
+        // La version anglaise, montrée quand le site est en anglais.
+        messageEn: 'Le même message, en anglais',
+        messageEnAide: 'Montré quand le site est en anglais. Vide : le message français s’il a été modifié, sinon le message anglais d’origine :',
+        sansAnglais: 'Le texte français a été modifié et il n’y a pas de version anglaise : les visiteurs en anglais voient le texte français.',
       },
       conditions: {
         titre: 'Conditions de contribution',
         libelle: 'Texte affiché avant l’envoi d’une proposition, avec une case à cocher',
         origine: 'Remettre le texte d’origine',
         estOrigine: 'C’est le texte d’origine.',
+        // La version anglaise, montrée quand le site est en anglais.
+        libelleEn: 'Le même texte, en anglais',
+        aideEn: 'Affiché quand le site est en anglais. Vide : le texte français s’il a été modifié, sinon le texte anglais d’origine.',
+        sansAnglais: 'Le texte français a été modifié et il n’y a pas de version anglaise : les visiteurs en anglais voient le texte français.',
+        origineEn: 'Remettre le texte anglais d’origine',
+        estOrigineEn: 'Aucune version anglaise n’est enregistrée.',
+        ecarteEn: 'Un texte anglais enregistré pour les conditions n’est plus valable : il est écarté, et c’est le texte anglais d’origine, montré ici, que le formulaire affiche.',
         ecarte: 'Un texte enregistré pour les conditions n’est plus valable : il est écarté, et c’est le texte d’origine, montré ici, que le formulaire affiche.',
       },
       modifieLe: (quand, qui) => `Modifié${quand ? ` le ${quand}` : ''}${qui ? ` par ${qui}` : ''}.`,
@@ -934,7 +952,497 @@ const TEXTES = {
     code: 'Code source',
     codeTitre: 'Voir le code source de la cartographie sur GitHub',
   },
+  // Ce que les routes publiques (api/lien.js, api/proposition.js) répondent à la page, dans sa langue.
+  serveur: {
+    introuvable: 'Introuvable.',
+    methode: 'Méthode non permise.',
+    refusee: 'Demande refusée.',
+    illisible: 'Demande illisible.',
+    courrielInvalide: "Cette adresse courriel n'a pas la bonne forme.",
+    lienExpire: "Ce lien n'est plus valable.",
+    ficheIntrouvable: "Cette fiche n'est plus dans la cartographie.",
+    conditions: 'Veuillez accepter les conditions de contribution.',
+    aucunChangement: "Vous n'avez rien modifié.",
+    indisponible: 'Le service est indisponible pour le moment. Réessayez dans quelques minutes.',
+    image: {
+      absente: "L'image n'a pas pu être lue. Choisissez un autre fichier.",
+      tropGrosse: "L'image dépasse 2 Mo. Choisissez un fichier plus léger.",
+      format: "Ce fichier n'est pas une image PNG, JPEG, WebP ou SVG.",
+      svgActif: "Ce fichier SVG contient du code, des liens externes ou des éléments que nous n'acceptons pas. Exportez-le en SVG simple ou en PNG.",
+      svgTropGros: 'Un logo en SVG ne peut pas dépasser 500 ko. Exportez-le en PNG.',
+    },
+  },
 };
+
+// ─── Langues ───
+// Le site parle français ou anglais. Le français est la langue par défaut ; le choix est gardé
+// dans le navigateur (localStorage, clé « rsn-lang », la même que le bottin) et « ?lang=en » ou
+// « ?lang=fr » dans l'adresse le force. La langue courante vaut 'fr' tant que la page ne l'a pas
+// amorcée : le serveur et le panneau d'administration, qui ne l'amorcent jamais, restent en français.
+const LANGUES = ['fr', 'en'];
+const CLE_LANGUE = 'rsn-lang';
+let langueEnCours = 'fr';
+
+function langueValide(valeur) { return LANGUES.includes(valeur) ? valeur : null; }
+function langueCourante() { return langueEnCours; }
+function definirLangue(langue) { langueEnCours = langueValide(langue) || 'fr'; return langueEnCours; }
+
+// La langue retenue dans le navigateur, ou null (rien de retenu, valeur inconnue, stockage refusé).
+function langueRetenue(stockage) {
+  try { return langueValide(stockage.getItem(CLE_LANGUE)); } catch (err) { return null; }
+}
+function retenirLangue(langue, stockage) {
+  try { stockage.setItem(CLE_LANGUE, langue); return true; } catch (err) { return false; }
+}
+// La langue demandée par l'adresse (« ?lang=en »), ou null ; toute autre valeur est ignorée.
+function langueDeLAdresse(recherche) {
+  try { return langueValide(new URLSearchParams(String(recherche || '')).get('lang')); } catch (err) { return null; }
+}
+// La langue d'une page à son arrivée : celle de l'adresse, qui est alors retenue ; sinon celle
+// que le navigateur a retenue ; sinon le français. La langue du navigateur n'est pas regardée.
+function lireLangue(recherche, stockage) {
+  const demandee = langueDeLAdresse(recherche);
+  if (demandee) { retenirLangue(demandee, stockage); return demandee; }
+  return langueRetenue(stockage) || 'fr';
+}
+// L'adresse sans son « lang= » : après un changement de langue au bouton, l'adresse ne doit plus
+// forcer l'ancienne langue au rechargement. Les autres paramètres restent tels quels.
+function rechercheSansLangue(recherche) {
+  const parametres = new URLSearchParams(String(recherche || ''));
+  if (!parametres.has('lang')) return String(recherche || '');
+  parametres.delete('lang');
+  const reste = parametres.toString();
+  return reste ? `?${reste}` : '';
+}
+// La langue qu'une page annonce au serveur ('en', sinon 'fr') : une valeur inconnue vaut le français.
+function langueDemandee(valeur) { return valeur === 'en' ? 'en' : 'fr'; }
+// Tris alphabétiques : selon la langue affichée.
+function localeDeTri(langue) { return (langue || langueEnCours) === 'en' ? 'en' : 'fr'; }
+
+// Jeu anglais : même forme que TEXTES pour toute la partie publique (tout sauf « panneau »).
+// Un essai (tests/anglais.test.js) compare les deux jeux : une clé française sans clé anglaise le fait échouer.
+const TEXTES_EN = {
+  nomSite: 'RSN Resource Map',
+  titre: 'Digital Health Resource Map',
+  titreOnglet: (nom) => `${nom} | RSN Resource Map`,
+  titreAccueil: 'Digital Health Resource Map | RSN',
+  deuxPoints: ': ',
+  langue: { code: 'FR', nom: 'Passer au français', attribut: 'fr' },
+  reseau: 'Digital Health Network (RSN)',
+  sousTitre: 'Datasets, catalogues, platforms, software and services open to teams in Quebec.',
+  recherche: 'Search resources, topics, lead organizations…',
+  rechercheNom: 'Search for a resource',
+  effacerRecherche: 'Clear search',
+  accueil: 'Back to the resource map home page',
+  logo: 'RSN logo',
+  siteReseau: 'Open the Digital Health Network website',
+  siteBottin: 'Open the network member directory',
+  theme: { sombre: 'Switch to dark mode', clair: 'Switch to light mode' },
+  oui: 'Yes',
+  filtres: {
+    type: 'Type', modeAcces: 'Access type', porteur: 'Lead organization', etat: 'Status', portee: 'Scope', langue: 'Language', norme: 'Standards and formats',
+    tous: 'All', effacer: 'Reset all', retirer: 'Remove', horsCarte: 'Online or outside Quebec',
+  },
+  selection: { titre: 'Current selection', recherche: 'Search', connexions: (nom) => `Connections for ${nom}` },
+  // « Access: Open », « Access: not specified by the resource ».
+  acces: (mode) => {
+    const libelle = String(libelleDe('modeAcces', mode, 'en') || '');
+    return `Access: ${/^not specified/i.test(libelle) ? libelle.charAt(0).toLowerCase() + libelle.slice(1) : libelle}`;
+  },
+  autresSujets: (n) => (n === 1 ? '1 more topic' : `${n} more topics`),
+  autresPorteurs: (n) => (n === 1 ? '1 more lead organization' : `${n} more lead organizations`),
+  typesCourts: { jeu: 'Dataset', catalogue: 'Catalogue', plateforme: 'Platform', logiciel: 'Software', service: 'Service', autre: 'Other' },
+  typesAides: { jeu: 'Cohorts, biobanks', catalogue: 'Portals, repositories', plateforme: 'Computing, analysis, storage', logiciel: 'Tools, applications', service: 'Teams, help desks' },
+  compte: (n) => (n === 0 ? 'No entries' : n === 1 ? '1 entry' : `${n} entries`),
+  affichees: (n) => (n === 1 ? 'resource shown' : 'resources shown'),
+  aucunResultat: 'No resources match this search.',
+  aucunResultatAide: 'Try changing your search or filters.',
+  indisponible: 'The data is not available at the moment.',
+  chargement: 'Loading resources…',
+  vues: { choisir: 'Choose the view', carte: 'Map', connexions: 'Connections', recentrer: 'Reset view' },
+  carte: {
+    titre: 'Map',
+    surLaCarte: (n) => (n === 0 ? 'No resources on the map' : n === 1 ? '1 resource on the map' : `${n} resources on the map`),
+    horsCarte: (n) => `Online or outside Quebec: ${n}`,
+    horsCarteTitre: 'Online or outside Quebec',
+    horsCarteAide: 'These resources are not placed on the map of Quebec.',
+    horsCarteFermer: 'Close and return to the map',
+    ressources: (n) => (n === 1 ? 'resource' : 'resources'),
+    voirFiches: 'See the entries for this organization',
+    indisponible: 'The map could not be loaded. Check your connection and reload the page.',
+    aide: 'Each resource is placed at its lead organization.',
+  },
+  graphe: {
+    titre: 'Connections',
+    intro: 'Each dot is a resource. A line links two resources that share distinctive topics; the thicker the line, the closer they are. Click a dot to see what links it to the others.',
+    aideBouton: 'How are connections calculated?',
+    calcul: 'Calculating connections…',
+    densite: 'Links: all ↔ strongest only',
+    masquerIsoles: 'Hide resources with no links',
+    compte: (n, l) => `${n} ${n === 1 ? 'resource' : 'resources'}, ${l} ${l === 1 ? 'connection' : 'connections'} shown`,
+    sujetsCommuns: 'Shared topics',
+    relieeA: (n) => (n === 1 ? 'Linked to 1 resource by shared topics' : `Linked to ${n} resources by shared topics`),
+    sansLien: 'This resource shares no distinctive topic with any other.',
+    fermerLiens: 'Close and return to the overview',
+    relier: 'Link',
+    modeRessources: 'Resource to resource',
+    modeSujets: 'By topic',
+    introSujets: 'Each label is a topic shared by at least five resources; each dot is a resource, attached to its topics. Click a topic or a dot to see what is attached to it.',
+    compteSujets: (n, s, k) => `${n} ${n === 1 ? 'resource' : 'resources'}, ${s} ${s === 1 ? 'topic' : 'topics'}${k ? `; ${k} with none of these topics` : ''}`,
+    ressourcesDuSujet: (n) => (n === 1 ? '1 resource covers this topic' : `${n} resources cover this topic`),
+    porteSur: (n) => (n === 1 ? 'Covers 1 of these topics' : `Covers ${n} of these topics`),
+    vide: 'No links between the resources shown.',
+    indisponible: 'The graph could not be loaded. Check your connection and reload the page.',
+    aide: 'Two resources are linked when they share distinctive topics.',
+  },
+  aide: {
+    titre: 'How are connections calculated?',
+    chapeau: 'No artificial intelligence is involved: this is a deterministic calculation, run in your browser from the topics listed in the entries.',
+    sections: [
+      ['Where the topics come from', 'From the topics (keywords) of each entry, plus its standards and formats. A topic is taken as a whole: “magnetic resonance imaging” counts as a single expression. A dictionary matches French and English, so that “intelligence artificielle” and “artificial intelligence” count as the same topic.'],
+      ['Which topics count', 'A topic found in more than 20% of entries does not set any resource apart; a topic found in a single entry cannot link it to anything. These topics are ignored. Among the others, a rare topic weighs more than a common one.'],
+      ['Which links are shown', 'Links above the slider threshold, then the 4 closest neighbours of each resource, with a maximum of 10 links per resource to avoid unreadable star shapes. Line thickness follows the score.'],
+      ['Reading the graph', 'Click a dot to see what links it to the others. “By topic” shows the topics shared by at least five resources.'],
+      ['The ●●● under “Similar resources”', '●●● strong similarity, several rare topics in common. ●●○ moderate. ●○○ weak. The ranking follows the score, not the number of topics.'],
+      ['Limits', 'An entry with few topics, or very general ones, will have few links: the quality of the graph depends on how precise the topics listed in the entries are.'],
+    ],
+  },
+  contribuer: {
+    titreNouvelle: 'Suggest a resource',
+    titreModification: (nom) => `Edit the entry: ${nom}`,
+    intro: 'Your suggestion will be reviewed by a member of the team before it is published.',
+    regle: 'The resource map lists digital health resources: datasets, catalogues, platforms, software and services. It does not list funding agencies or coordinating bodies.',
+    dejaEnAttente: 'Another suggestion is already pending for this entry. You can still send yours: the reviewer will see both.',
+    etapes: { type: 'Type', commun: 'The essentials', propre: 'Details', rsn: 'The resource' },
+    etape: (n, total) => `Step ${n} of ${total}`,
+    questionType: 'What type of resource is it?',
+    exemples: 'For example',
+    types: {
+      jeu: { definition: 'A specific collection of data or samples.', exemples: ['CARTaGENE', 'a birth cohort'] },
+      catalogue: { definition: 'Several datasets listed or held in one place.', exemples: ['a data portal', 'a hospital data lake'] },
+      plateforme: { definition: 'An environment for computing, storing or analyzing.', exemples: ['a secure analysis environment', 'a computing cluster'] },
+      logiciel: { definition: 'Something you install or use.', exemples: ['an image analysis tool', 'a patient app'] },
+      service: { definition: 'A team you send a request to.', exemples: ['a data access office', 'a biostatistics team'] },
+    },
+    rsnTitre: 'I would rather have the RSN team fill in the entry',
+    rsnAide: 'Give us the name of the resource, its website and a few words: we will take care of the rest.',
+    rsnRetour: 'On second thought, I will fill in the entry myself',
+    groupes: {
+      identite: 'The resource', liens: 'Where to find it', porteur: 'Who leads it', acces: 'How to access it',
+      portee: 'Scope and languages', sujets: 'Topics, standards and tools', contact: 'Who to contact',
+      donnees: 'The data', logiciel: 'The software',
+    },
+    champs: {
+      typePrincipal: { libelle: 'Main type' },
+      secondType: { libelle: 'Secondary type', aide: 'Only if the resource is also something else.' },
+      nom: { libelle: 'Name of the resource' },
+      autresNoms: { libelle: 'Acronym and other names', aide: 'Acronym, former name, name in French.' },
+      phrase: { libelle: 'In one sentence', aide: 'What the resource lets you do, in 300 characters or fewer.' },
+      description: { libelle: 'Description', aide: 'A few paragraphs, in plain language.' },
+      lien: { libelle: 'Main link', aide: 'The website of the resource, starting with https://' },
+      autresLiens: { libelle: 'Other links', aide: 'One link per line: documentation, publication, tutorial.' },
+      porteurs: { libelle: 'Led by', aide: 'The institution or organization responsible. Choose from the list or add one.' },
+      modesAcces: { libelle: 'Access type' },
+      commentAcceder: { libelle: 'How to access it', aide: 'The link to the page that explains how to get access or apply.' },
+      frais: { libelle: 'Fees' },
+      reserveA: { libelle: 'Restricted to', aide: 'If access is limited to certain people.' },
+      environnementSecurise: { libelle: 'The data is accessed in a secure environment' },
+      portee: { libelle: 'Scope' },
+      langues: { libelle: 'Languages' },
+      motsCles: { libelle: 'Keywords', aide: 'The topics covered. Choose from the list or add your own.' },
+      normes: { libelle: 'Standards and formats', aide: 'For example HL7 FHIR, OMOP CDM, DICOM, BIDS.' },
+      outils: { libelle: 'Tools and environments', aide: 'For example REDCap, Docker, R.' },
+      financePar: { libelle: 'Funded by' },
+      doi: { libelle: 'DOI', aide: 'In the form https://doi.org/…' },
+      contact: { libelle: 'Contact email', aide: 'A public address, shown on the entry.' },
+      responsable: { libelle: 'Contact person', aide: 'The name of the person in charge of the resource, shown on the entry.' },
+      profilResponsable: { libelle: 'Profile of the contact person', aide: 'A link to their university profile or member directory page. Their name will link to it.' },
+      logo: { libelle: 'Logo', aide: 'Upload an image, or give its web address.' },
+      population: { libelle: 'Population', aide: 'Who the data describes.' },
+      periode: { libelle: 'Period covered', aide: 'For example 2009 to present.' },
+      typesDonnees: { libelle: 'Data types' },
+      collecte: { libelle: 'Data collection' },
+      jumelage: { libelle: 'The data can be linked to other sources' },
+      dictionnaire: { libelle: 'Data dictionary or detailed catalogue', aide: 'The link to the list of variables.' },
+      depotCode: { libelle: 'Code repository', aide: 'For example a GitHub address.' },
+      licence: { libelle: 'Licence', aide: 'For example MIT, GPL-3.0.' },
+    },
+    rsnDescription: { libelle: 'A few words about the resource', aide: 'What it is, who it is for.' },
+    logoChoisir: 'Choose an image', logoChanger: 'Change image', logoRetirer: 'Remove',
+    logoFormats: 'PNG, JPEG, WebP or SVG, 2 MB maximum.',
+    logoOu: 'or its address:',
+    logoTropGros: 'The image is larger than 2 MB. Choose a smaller file.',
+    logoIllisible: 'The image could not be read. Choose another file.',
+    logoPerdu: 'After the page is reloaded, the image must be chosen again.',
+    choisir: 'Choose…',
+    ajouter: 'Add',
+    indiceListe: 'Type, then press Enter',
+    retirer: (valeur) => `Remove ${valeur}`,
+    nouveauPorteur: (nom) => `“${nom}” is not yet in the resource map. Its mailing address, so that we can place it on the map:`,
+    obligatoire: 'required',
+    vousTitre: 'About you',
+    nomProposant: { libelle: 'Your name', aide: 'Optional. Seen only by the team, never shown on the site.' },
+    lienQuestion: 'What is your connection to this resource?',
+    liens: { responsable: 'I am in charge of it', 'jy-travaille': 'I work on it', aucun: 'None' },
+    conditions: 'I confirm that this information is public and accurate to the best of my knowledge, and I agree to its publication in the RSN resource map after review.',
+    fermees: 'Contributions are closed for the time being. Thank you for your interest: please check back a little later.',
+    indisponibles: 'Contributions are temporarily unavailable. Please try again in a few minutes.',
+    precedent: 'Back', suivant: 'Continue', envoyer: 'Send suggestion', envoiEnCours: 'Sending…',
+    erreursEnHaut: 'Some fields need to be corrected before you continue.',
+    aucunChangement: 'You have not changed anything yet.',
+    indisponible: 'The service is unavailable at the moment. What you entered has been kept in this browser: please try again in a few minutes.',
+    merciTitre: 'Thank you, your suggestion has been sent',
+    merci: 'A member of the team will review it. You will receive an email as soon as a decision is made.',
+    merciApprouvee: 'Your suggestion has been approved. The change will appear on the site within a few minutes.',
+    retourCarte: 'Back to the resource map',
+    lienTitre: 'Receive a link by email',
+    lienIntro: 'To suggest a resource, enter your email address: we will send you a link to the form.',
+    lienExpire: 'This link is no longer valid: it lasts 24 hours and can be used only once. Request a new one. What you entered has been kept in this browser.',
+    ficheIntrouvable: 'This entry is no longer in the resource map.',
+    courriel: 'Your email address',
+    recevoir: 'Send me the link',
+    lienEnvoye: 'If this address is valid, a link has just been sent to you. It is valid for 24 hours.',
+    chargement: 'Loading…',
+    courrielInvalide: 'This email address is not in the right format.',
+    question: 'Have a question? Write to us at',
+    adresseQuestions: 'rsn.gestion@rimuhc.ca',
+  },
+  portrait: {
+    titre: 'The resource map at a glance',
+    ressources: (n) => (n === 1 ? 'resource' : 'resources'),
+    porteurs: (n) => (n === 1 ? 'lead organization' : 'lead organizations'),
+    voir: 'See the resource map at a glance',
+    deplier: 'Expand statistics', replier: 'Collapse',
+    types: 'Resource types', typesAide: 'Main type of each entry',
+    sujets: 'Main topics', sujetsAide: 'Number of entries',
+    porteursTitre: 'Main lead organizations', porteursAide: 'Number of entries',
+    normesTitre: 'Main standards', normesAide: 'Number of entries',
+    pourcent: (x) => `${Math.round(x)}%`,
+  },
+  suggestions: { sujets: 'Topics', porteurs: 'Lead organizations', ressources: 'Resources' },
+  liste: {
+    titre: 'Resources',
+    compte: (n, total) => (n === total ? (n === 1 ? '1 resource' : `${n} resources`) : `${n} of ${total}`),
+    trier: 'Sort', triPropose: 'Suggested order', triNom: 'Name (A to Z)', triType: 'Type',
+    precedent: 'Previous', suivant: 'Next', pages: 'List pages', page: (n) => `Page ${n}`,
+    voirFiche: 'View entry', voirConnexions: 'See its connections',
+  },
+  fiche: {
+    fermer: 'Close',
+    acces: 'Access',
+    modeAcces: 'Access type',
+    commentAcceder: 'How to access it',
+    frais: 'Fees',
+    environnementSecurise: 'Secure environment',
+    environnementSecuriseOui: 'The data is accessed in a secure environment, without downloading.',
+    reserveA: 'Restricted to',
+    visiter: 'Visit the website',
+    autresLiens: 'Other links',
+    contact: 'Contact',
+    responsable: 'Contact person',
+    portePar: 'Led by',
+    autresNoms: 'Also known as',
+    detailsJeu: 'The dataset',
+    population: 'Population',
+    periode: 'Period covered',
+    typesDonnees: 'Data types',
+    collecte: 'Data collection',
+    jumelage: 'Can be linked to other data',
+    dictionnaire: 'Data dictionary or detailed catalogue',
+    detailsLogiciel: 'The code',
+    depotCode: 'Code repository',
+    licence: 'Licence',
+    enBref: 'At a glance',
+    financePar: 'Funded by',
+    doi: 'DOI',
+    normes: 'Standards and formats',
+    outils: 'Tools and environments',
+    portee: 'Scope',
+    langues: 'Languages',
+    liens: 'Related resources',
+    motsCles: 'Topics',
+    etat: 'Status',
+    verifieeLe: 'Entry verified on',
+    nonConfirmee: 'Entry prepared by the RSN team from public sources.',
+    introuvable: 'This resource does not exist or is no longer in the resource map.',
+    retour: 'See all resources',
+    copierLien: 'Copy link', lienCopie: 'Link copied',
+    proches: 'Similar resources',
+    sujetsCommuns: (n) => (n === 1 ? '1 shared topic' : `${n} shared topics`),
+    force: { forte: 'Strong similarity', moyenne: 'Moderate similarity', faible: 'Weak similarity' },
+  },
+  proposer: {
+    ressource: 'Suggest a resource',
+    court: 'Suggest',
+    ressourceTitre: 'Suggest a resource to add to the resource map',
+    modification: 'Suggest an edit',
+    modifier: 'Edit',
+    titreModification: (nom) => `Suggest an edit: ${nom}`,
+    explicationRessource: 'Enter your email address to receive the link to the form. A member of the team reviews every suggestion before it is published.',
+    explicationModification: 'Enter your email address to receive the link to the form, pre-filled with this entry. A member of the team reviews every suggestion before it is published.',
+    courriel: 'Your email address',
+    exemple: 'your.email@institution.ca',
+    envoyer: 'Send me the link',
+    envoi: 'Sending…',
+    envoye: 'If the address is valid, a link has just been sent to you. It is valid for 24 hours.',
+    adresseInvalide: 'This email address is not in the right format.',
+    echec: 'The link could not be sent. Please try again in a moment.',
+    aide: 'Have a question? Write to us at ',
+    contact: 'rsn.gestion@rimuhc.ca',
+    fermer: 'Close',
+  },
+  pied: {
+    financement: 'Funded by the Fonds de recherche du Québec, Health sector',
+    liens: 'Network links',
+    bottin: 'Member directory',
+    confidentialite: 'Privacy policy',
+    code: 'Source code',
+    codeTitre: 'View the source code of the resource map on GitHub',
+  },
+  serveur: {
+    introuvable: 'Not found.',
+    methode: 'Method not allowed.',
+    refusee: 'Request refused.',
+    illisible: 'The request could not be read.',
+    courrielInvalide: 'This email address is not in the right format.',
+    lienExpire: 'This link is no longer valid.',
+    ficheIntrouvable: 'This entry is no longer in the resource map.',
+    conditions: 'Please accept the contribution terms.',
+    aucunChangement: 'You have not changed anything.',
+    indisponible: 'The service is unavailable at the moment. Please try again in a few minutes.',
+    image: {
+      absente: 'The image could not be read. Choose another file.',
+      tropGrosse: 'The image is larger than 2 MB. Choose a smaller file.',
+      format: 'This file is not a PNG, JPEG, WebP or SVG image.',
+      svgActif: 'This SVG file contains code, external links or elements that we do not accept. Export it as a plain SVG or as a PNG.',
+      svgTropGros: 'An SVG logo cannot be larger than 500 KB. Export it as a PNG.',
+    },
+  },
+};
+
+// Les valeurs des listes restent en français dans les données et servent toujours de clés
+// (filtres, couleurs, logique, data-valeur). Seul le libellé affiché est traduit, par ces tables.
+// Une valeur absente d'une table s'affiche en français.
+const LIBELLES_EN = {
+  type: {
+    'Jeu de données, cohorte ou biobanque': 'Dataset, cohort or biobank',
+    // L'écriture de Notion, qui refuse les virgules dans une option.
+    'Jeu de données ou cohorte ou biobanque': 'Dataset, cohort or biobank',
+    'Catalogue ou entrepôt de données': 'Data catalogue or repository',
+    'Plateforme ou infrastructure': 'Platform or infrastructure',
+    'Logiciel ou application': 'Software or application',
+    'Service ou accompagnement': 'Service or support',
+    'Initiative ou regroupement': 'Initiative or consortium',
+  },
+  modeAcces: {
+    'Ouvert': 'Open',
+    'Sur inscription': 'Registration required',
+    'Sur demande évaluée': 'Application required',
+    'Réservé ou interne': 'Restricted or internal',
+    'Non précisé par la ressource': 'Not specified by the resource',
+    'Sans objet': 'Not applicable',
+  },
+  portee: { 'Une région': 'Regional', 'Le Québec': 'Quebec', 'Le Canada': 'Canada', 'International': 'International' },
+  langue: { 'Français': 'French', 'Anglais': 'English' },
+  etat: { 'Actif': 'Active', 'En développement': 'In development', 'Non confirmé': 'Unconfirmed', 'Archivé': 'Archived' },
+  frais: { 'Oui': 'Yes', 'Non': 'No', 'Non précisé': 'Not specified' },
+  collecte: { 'En cours': 'Ongoing', 'Terminée': 'Completed' },
+  typesDonnees: {
+    'imagerie': 'imaging', 'clinique': 'clinical', 'échantillons biologiques': 'biological samples', 'questionnaire': 'questionnaire',
+    'administrative': 'administrative', 'tissus': 'tissue', 'génomique': 'genomic', 'environnementale': 'environmental',
+  },
+  // Natures des liens entre fiches (lib/fiches.js).
+  nature: { 'fait partie de': 'is part of', 'repose sur': 'is built on', 'donne accès à': 'provides access to', 'remplace': 'replaces' },
+};
+// Un filtre ou un champ du formulaire, et la table qui traduit ses valeurs.
+const TABLE_DE = { typePrincipal: 'type', secondType: 'type', modesAcces: 'modeAcces', langues: 'langue' };
+
+// Le libellé à afficher pour une valeur de liste, dans la langue demandée (par défaut, la langue courante).
+// genre : le nom d'une table (« type », « etat »…), d'un filtre ou d'un champ du formulaire.
+function libelleDe(genre, valeur, langue) {
+  if ((langue || langueEnCours) !== 'en' || typeof valeur !== 'string') return valeur;
+  const table = LIBELLES_EN[TABLE_DE[genre] || genre];
+  return table && Object.prototype.hasOwnProperty.call(table, valeur) ? table[valeur] : valeur;
+}
+
+// Le jeu anglais complet : chaque clé absente de TEXTES_EN retombe sur le français.
+function completer(francais, anglais) {
+  const sortie = {};
+  for (const cle of Object.keys(francais)) {
+    const fr = francais[cle];
+    const present = anglais && Object.prototype.hasOwnProperty.call(anglais, cle);
+    const en = present ? anglais[cle] : undefined;
+    const objet = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+    if (objet(fr)) sortie[cle] = objet(en) ? completer(fr, en) : fr;
+    else sortie[cle] = present && typeof en === typeof fr && Array.isArray(en) === Array.isArray(fr) ? en : fr;
+  }
+  return sortie;
+}
+const JEUX = { fr: TEXTES, en: completer(TEXTES, TEXTES_EN) };
+
+// Les textes de l'interface dans une langue ('fr' ou 'en') ; sans argument, dans la langue courante.
+function textes(langue) { return JEUX[langueValide(langue) || langueEnCours]; }
+
+// Le texte d'une clé écrite « chemin.de.la.cle », ou null si ce n'est pas une chaîne.
+function texteDe(chemin, langue) {
+  const valeur = String(chemin || '').split('.').reduce((o, cle) => (o && o[cle] !== undefined ? o[cle] : undefined), textes(langue));
+  return typeof valeur === 'string' ? valeur : null;
+}
+
+// ─── Dans la page ───
+// Un élément marqué data-texte="chemin.de.la.cle" reçoit le texte de la langue courante ;
+// data-texte-aria, data-texte-titre, data-texte-indice et data-texte-alt remplissent un attribut.
+// L'attribut lang de la page suit la langue.
+function poserTextes(page) {
+  const attributs = { texteAria: 'aria-label', texteTitre: 'title', texteIndice: 'placeholder', texteAlt: 'alt' };
+  page.documentElement.lang = langueEnCours;
+  page.querySelectorAll('[data-texte]').forEach((el) => { const t = texteDe(el.dataset.texte); if (t !== null) el.textContent = t; });
+  for (const [donnee, attribut] of Object.entries(attributs)) {
+    page.querySelectorAll(`[data-${donnee.replace(/[A-Z]/g, (m) => '-' + m.toLowerCase())}]`).forEach((el) => {
+      const t = texteDe(el.dataset[donnee]);
+      if (t !== null) el.setAttribute(attribut, t);
+    });
+  }
+  majBoutonLangue(page);
+}
+// Le bouton de langue montre la langue vers laquelle on va (« EN » sur la page française), comme le
+// bottin. Son libellé pour les lecteurs d'écran est écrit dans cette langue, avec l'attribut lang.
+// Deux boutons au plus : celui du bandeau, et celui de la fenêtre de fiche (le bandeau est inerte sous elle).
+function majBoutonLangue(page) {
+  const T = textes().langue;
+  for (const [idBouton, idCode] of [['boutonLangue', 'codeLangue'], ['langueFiche', 'codeLangueFiche']]) {
+    const bouton = page.getElementById(idBouton);
+    if (!bouton) continue;
+    bouton.setAttribute('lang', T.attribut);
+    bouton.setAttribute('aria-label', T.nom);
+    bouton.title = T.nom;
+    const code = page.getElementById(idCode);
+    if (code) code.textContent = T.code;
+  }
+}
+// La langue de la page à son arrivée : lue dans l'adresse et le navigateur, puis rendue courante.
+function amorcerLangue(fenetre) {
+  let stockage = null;
+  try { stockage = fenetre.localStorage; } catch (err) { /* stockage refusé : le français, ou la langue de l'adresse */ }
+  return definirLangue(lireLangue(fenetre.location.search, stockage));
+}
+// Change la langue courante au bouton : elle est retenue, et l'adresse ne force plus l'ancienne.
+function changerDeLangue(fenetre, langue) {
+  const nouvelle = definirLangue(langue);
+  try { retenirLangue(nouvelle, fenetre.localStorage); } catch (err) { /* stockage refusé : le choix vaut pour cette visite */ }
+  try {
+    const recherche = rechercheSansLangue(fenetre.location.search);
+    if (recherche !== fenetre.location.search) fenetre.history.replaceState(fenetre.history.state, '', fenetre.location.pathname + recherche + fenetre.location.hash);
+  } catch (err) { /* adresse inchangée */ }
+  return nouvelle;
+}
+// Au retour sur une page gardée par le navigateur (bouton Précédent), la langue a pu changer sur
+// une autre page : celle que le navigateur a retenue, ou null s'il n'y a rien à changer.
+function langueAReprendre(fenetre) {
+  let retenue = null;
+  try { retenue = langueRetenue(fenetre.localStorage); } catch (err) { /* stockage refusé */ }
+  return retenue && retenue !== langueEnCours ? retenue : null;
+}
 
 function echapper(texte) {
   return String(texte === null || texte === undefined ? '' : texte)
@@ -1055,11 +1563,14 @@ function decouperAutresLiens(texte) {
 }
 
 const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
-// « 2026-11-24 » → « 24 novembre 2026 », sans passer par un fuseau horaire.
-function dateLongue(iso) {
+const MOIS_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+// « 2026-11-24 » → « 24 novembre 2026 », ou « November 24, 2026 » en anglais, sans passer par un fuseau horaire.
+// Sans langue donnée : la langue courante.
+function dateLongue(iso, langue) {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ''));
-  if (!m) return '';
+  if (!m || !MOIS[Number(m[2]) - 1]) return '';
   const jour = Number(m[3]);
+  if ((langue || langueEnCours) === 'en') return `${MOIS_EN[Number(m[2]) - 1]} ${jour}, ${m[1]}`;
   return `${jour === 1 ? '1er' : jour} ${MOIS[Number(m[2]) - 1]} ${m[1]}`;
 }
 
@@ -1104,7 +1615,7 @@ function cleAcces(mode) { return CLES_ACCES[mode] || 'neutre'; }
 const CLES_ETAT = { 'Actif': 'actif', 'En développement': 'developpement', 'Non confirmé': 'non-confirme', 'Archivé': 'archive' };
 function cleEtat(etat) { return CLES_ETAT[etat] || 'autre'; }
 
-const api = { CLES_FILTRE, adresseLogo, cleAcces, CLES_ACCES, cleEtat, TEXTES, echapper, adresseSure, surLaCarte, filtrer, filtresActifs, enListe, comptesDeFiltre, valeursDeFiltre, initiales, nomCourt, decouperAutresLiens, dateLongue, cleType, CLES_TYPE, CADRE_QUEBEC, TRACES_ICONES, iconeType, puceType };
+const api = { TEXTES_EN, LIBELLES_EN, LANGUES, CLE_LANGUE, textes, texteDe, libelleDe, langueCourante, definirLangue, langueValide, langueRetenue, retenirLangue, langueDeLAdresse, lireLangue, rechercheSansLangue, langueDemandee, localeDeTri, poserTextes, majBoutonLangue, amorcerLangue, changerDeLangue, langueAReprendre, CLES_FILTRE, adresseLogo, cleAcces, CLES_ACCES, cleEtat, CLES_ETAT, TEXTES, echapper, adresseSure, surLaCarte, filtrer, filtresActifs, enListe, comptesDeFiltre, valeursDeFiltre, initiales, nomCourt, decouperAutresLiens, dateLongue, cleType, CLES_TYPE, CADRE_QUEBEC, TRACES_ICONES, iconeType, puceType };
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 else Object.assign(racine, api);
 })(typeof window !== 'undefined' ? window : globalThis);

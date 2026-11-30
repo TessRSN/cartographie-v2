@@ -31,9 +31,9 @@ test('les textes d\'origine sont ceux du code', () => {
 
 test('sans base « Réglages », ou sans réglage : exactement comme avant, selon CONTRIBUTIONS', () => {
   for (const tous of [{ etat: 'absente', reglages: {} }, lus({})]) {
-    assert.deepEqual(etatPublic(tous, { CONTRIBUTIONS: 'oui' }), { ouvertes: true, source: 'defaut', message: null, conditions: ORIGINE.conditions });
+    assert.deepEqual(etatPublic(tous, { CONTRIBUTIONS: 'oui' }), { ouvertes: true, source: 'defaut', message: null, messageEn: null, conditions: ORIGINE.conditions, conditionsEn: ORIGINE.conditionsEn });
     for (const env of [{}, { CONTRIBUTIONS: 'non' }, { CONTRIBUTIONS: 'OUI' }]) {
-      assert.deepEqual(etatPublic(tous, env), { ouvertes: false, source: 'installation', message: null, conditions: ORIGINE.conditions });
+      assert.deepEqual(etatPublic(tous, env), { ouvertes: false, source: 'installation', message: null, messageEn: null, conditions: ORIGINE.conditions, conditionsEn: ORIGINE.conditionsEn });
     }
   }
 });
@@ -44,7 +44,7 @@ test('le verrou d\'installation gagne toujours : le panneau ne peut pas ouvrir c
 });
 
 test('le panneau ferme le côté public, avec son message ou le message d\'origine', () => {
-  assert.deepEqual(etatPublic(lus({ contributionsOuvertes: false }), OUI), { ouvertes: false, source: 'panneau', message: ORIGINE.messageFerme, conditions: ORIGINE.conditions });
+  assert.deepEqual(etatPublic(lus({ contributionsOuvertes: false }), OUI), { ouvertes: false, source: 'panneau', message: ORIGINE.messageFerme, messageEn: ORIGINE.messageFermeEn, conditions: ORIGINE.conditions, conditionsEn: ORIGINE.conditionsEn });
   assert.equal(etatPublic(lus({ contributionsOuvertes: false, messageFerme: 'De retour en janvier.' }), OUI).message, 'De retour en janvier.');
   // Un message illisible, vide, trop long ou d'une autre forme : le message d'origine.
   for (const mauvais of [{ illisible: true }, '', '   ', 42, 'x'.repeat(LIMITES.messageFerme + 1), ['a']]) {
@@ -71,7 +71,7 @@ test('le texte des conditions : celui du panneau s\'il est valable, sinon celui 
 
 // ─── La lecture pour les pages publiques ───
 test('lireEtatPublic : sans socle ou sans base, aucun appel à Notion et l\'état d\'avant', async () => {
-  assert.deepEqual(await lireEtatPublic(null, { CONTRIBUTIONS: 'oui' }), { ouvertes: true, source: 'defaut', message: null, conditions: ORIGINE.conditions });
+  assert.deepEqual(await lireEtatPublic(null, { CONTRIBUTIONS: 'oui' }), { ouvertes: true, source: 'defaut', message: null, messageEn: null, conditions: ORIGINE.conditions, conditionsEn: ORIGINE.conditionsEn });
   const s = socle({ env: { CONTRIBUTIONS: 'oui' } });
   assert.equal((await lireEtatPublic(s.socle, { CONTRIBUTIONS: 'oui' })).ouvertes, true);
   assert.equal(s.faux.appels.length, 0);
@@ -192,11 +192,11 @@ test('enregistrer : seule l\'Administration, vérifiée dans le module ; les aut
 test('enregistrer : fermer, puis rouvrir ; chaque réglage changé est écrit avec la personne, et le retour dit ce qui a changé', async () => {
   const m = module_();
   const ferme = await m.site.enregistrer({ ouvertes: false, messageFerme: 'De retour en janvier.', conditions: ORIGINE.conditions, par: 'tess@exemple.ca' });
-  assert.deepEqual(ferme, { ok: true, change: { contributions: 'fermees', messageFerme: true, conditions: false } });
+  assert.deepEqual(ferme, { ok: true, change: { contributions: 'fermees', messageFerme: true, conditions: false, messageFermeEn: false, conditionsEn: false } });
   assert.deepEqual(m.ecrits(), { contributionsOuvertes: false, messageFerme: 'De retour en janvier.' });
-  assert.deepEqual(await lireEtatPublic(m.socle, OUI), { ouvertes: false, source: 'panneau', message: 'De retour en janvier.', conditions: ORIGINE.conditions });
+  assert.deepEqual(await lireEtatPublic(m.socle, OUI), { ouvertes: false, source: 'panneau', message: 'De retour en janvier.', messageEn: 'De retour en janvier.', conditions: ORIGINE.conditions, conditionsEn: ORIGINE.conditionsEn });
   const rouvre = await m.site.enregistrer({ ouvertes: true, par: 'tess@exemple.ca' });
-  assert.deepEqual(rouvre, { ok: true, change: { contributions: 'ouvertes', messageFerme: false, conditions: false } });
+  assert.deepEqual(rouvre, { ok: true, change: { contributions: 'ouvertes', messageFerme: false, conditions: false, messageFermeEn: false, conditionsEn: false } });
   assert.equal(m.ecrits().contributionsOuvertes, true);
   assert.equal((await lireEtatPublic(m.socle, OUI)).ouvertes, true);
   assert.ok([...m.faux.pages.values()].every((p) => p.properties[COLONNES.modifiePar].email === 'tess@exemple.ca'));
@@ -204,10 +204,10 @@ test('enregistrer : fermer, puis rouvrir ; chaque réglage changé est écrit av
 
 test('enregistrer : rien de changé, rien d\'écrit ; un texte revenu à l\'origine retire le réglage', async () => {
   const m = module_({ reglages: { contributionsOuvertes: false, conditions: 'Mes conditions.', messageFerme: 'Pause.' } });
-  assert.deepEqual(await m.site.enregistrer({ ouvertes: false, conditions: 'Mes conditions.', messageFerme: 'Pause.', par: 'tess@exemple.ca' }), { ok: true, inchange: true, change: { contributions: null, messageFerme: false, conditions: false } });
+  assert.deepEqual(await m.site.enregistrer({ ouvertes: false, conditions: 'Mes conditions.', messageFerme: 'Pause.', par: 'tess@exemple.ca' }), { ok: true, inchange: true, change: { contributions: null, messageFerme: false, conditions: false, messageFermeEn: false, conditionsEn: false } });
   assert.equal(m.ecritures(), 0);
   const retour = await m.site.enregistrer({ conditions: ORIGINE.conditions, messageFerme: '', par: 'tess@exemple.ca' });
-  assert.deepEqual(retour, { ok: true, change: { contributions: null, messageFerme: true, conditions: true } });
+  assert.deepEqual(retour, { ok: true, change: { contributions: null, messageFerme: true, conditions: true, messageFermeEn: false, conditionsEn: false } });
   assert.deepEqual(m.ecrits(), { contributionsOuvertes: false });
   // Sans réglage, « ouvert » est déjà l'état : rien à écrire.
   const neuf = module_();
@@ -232,7 +232,7 @@ test('enregistrer : un réglage illisible dans la base est remplacé par ce que 
   poser(m.faux, 'contributionsOuvertes', 'pas du json');
   assert.equal((await lireEtatPublic(m.socle, OUI)).source, 'precaution');
   assert.deepEqual((await m.site.enregistrer({ ouvertes: true, par: 'tess@exemple.ca' })).change.contributions, 'ouvertes');
-  assert.deepEqual(await lireEtatPublic(m.socle, OUI), { ouvertes: true, source: 'panneau', message: null, conditions: ORIGINE.conditions });
+  assert.deepEqual(await lireEtatPublic(m.socle, OUI), { ouvertes: true, source: 'panneau', message: null, messageEn: null, conditions: ORIGINE.conditions, conditionsEn: ORIGINE.conditionsEn });
 });
 
 test('installation : des états et des valeurs publiques, jamais un secret ni l\'adresse d\'essai', () => {
@@ -263,7 +263,7 @@ test('installation : des états et des valeurs publiques, jamais un secret ni l\
 // ─── Corrections après relecture ───
 test('lire : l\'écran reçoit, pour chaque réglage, la date de la ligne qu\'il a vue (ou rien)', async () => {
   const m = module_({ reglages: { contributionsOuvertes: false } });
-  assert.deepEqual((await m.site.lire()).vu, { ouvertes: '2026-11-20T10:00:00.000Z', messageFerme: null, conditions: null });
+  assert.deepEqual((await m.site.lire()).vu, { ouvertes: '2026-11-20T10:00:00.000Z', messageFerme: null, conditions: null, messageFermeEn: null, conditionsEn: null });
 });
 
 test('enregistrer : si la base a changé depuis ce que l\'écran a vu, rien n\'est écrit et le conflit nomme les réglages', async () => {
@@ -276,7 +276,7 @@ test('enregistrer : si la base a changé depuis ce que l\'écran a vu, rien n\'e
   assert.deepEqual(await m.site.enregistrer({ ouvertes: true, messageFerme: '', conditions: 'Mes conditions.', vu, par: 'tess@exemple.ca' }), { ok: false, code: 'conflit', champs: ['ouvertes', 'messageFerme'] });
   assert.equal(m.ecritures(), avant);
   // Ce qui n'est pas en conflit, envoyé seul, passe : les réglages de l'autre personne restent.
-  assert.deepEqual(await m.site.enregistrer({ conditions: 'Mes conditions.', vu: { conditions: vu.conditions }, par: 'tess@exemple.ca' }), { ok: true, change: { contributions: null, messageFerme: false, conditions: true } });
+  assert.deepEqual(await m.site.enregistrer({ conditions: 'Mes conditions.', vu: { conditions: vu.conditions }, par: 'tess@exemple.ca' }), { ok: true, change: { contributions: null, messageFerme: false, conditions: true, messageFermeEn: false, conditionsEn: false } });
   assert.deepEqual(m.ecrits(), { contributionsOuvertes: false, messageFerme: 'Pause.', conditions: 'Mes conditions.' });
   // Une ligne retirée entre-temps est un changement aussi.
   const n = module_({ reglages: { conditions: 'Anciennes.' } });
@@ -288,7 +288,7 @@ test('enregistrer : si la base a changé depuis ce que l\'écran a vu, rien n\'e
 test('enregistrer : une écriture qui échoue après une autre réussie remonte en erreur, avec ce qui a déjà été écrit', async () => {
   const m = module_({ pannes: { 'pages.create': (a) => a.properties[COLONNES.cle].title[0].text.content === 'contributionsOuvertes' } });
   await assert.rejects(m.site.enregistrer({ ouvertes: false, messageFerme: 'Pause.', par: 'tess@exemple.ca' }), (err) => {
-    assert.deepEqual(err.partiel, { contributions: null, messageFerme: true, conditions: false });
+    assert.deepEqual(err.partiel, { contributions: null, messageFerme: true, conditions: false, messageFermeEn: false, conditionsEn: false });
     return true;
   });
   assert.deepEqual(m.ecrits(), { messageFerme: 'Pause.' });
@@ -326,5 +326,5 @@ test('deux lignes pour « contributionsOuvertes » qui se contredisent, ou dont 
   double('false', '2026-11-25T10:00:00.000Z')(m.faux);
   assert.equal((await m.site.lire()).contributions.source, 'precaution');
   assert.equal((await m.site.enregistrer({ ouvertes: true, par: 'tess@exemple.ca' })).change.contributions, 'ouvertes');
-  assert.deepEqual(await lireEtatPublic(m.socle, OUI), { ouvertes: true, source: 'panneau', message: null, conditions: ORIGINE.conditions });
+  assert.deepEqual(await lireEtatPublic(m.socle, OUI), { ouvertes: true, source: 'panneau', message: null, messageEn: null, conditions: ORIGINE.conditions, conditionsEn: ORIGINE.conditionsEn });
 });

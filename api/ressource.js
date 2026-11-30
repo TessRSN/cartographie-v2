@@ -62,7 +62,7 @@ function creerGestionnaire({ source = donneesPubliques, gabarit = lireGabarit, j
     } catch (err) {
       journal('[ressource] Lecture de Notion impossible :', err.message);
       if (vue === 'plan') return res.status(503).send('');
-      return html(503, rendreIntrouvable(gabarit(), { origine, message: TEXTES.indisponible }), 'no-store');
+      return html(503, rendreIntrouvable(gabarit(), { origine, message: TEXTES.indisponible, cle: 'indisponible' }), 'no-store');
     }
 
     if (vue === 'plan') {
