@@ -2292,7 +2292,7 @@ async function gesteCourriels(cle, action, corps, reussite) {
   const code = r.donnees.code;
   if (code === 'invalide' && r.donnees.erreurs) {
     co.erreurs = { ...r.donnees.erreurs }; message(co.erreurs.adresse ? CO.adresse.aCorriger : CO.aCorriger); redessinerCourriels();
-    const fautif = $(co.erreurs.adresse ? '#essaiAdresse' : co.erreurs.objet ? '#mSubj' : '#mBody'); if (fautif) fautif.focus();
+    const fautif = $(co.erreurs.adresse ? '#essaiAdresse' : `#${ID_DE[CHAMPS_GABARIT.find((cle) => co.erreurs[cle]) || 'texte']}`); if (fautif) fautif.focus();
     return undefined;
   }
   // Une autre personne a changé l'adresse d'essai depuis le chargement de l'écran : il est rechargé avec sa version.

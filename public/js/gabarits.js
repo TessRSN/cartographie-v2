@@ -72,7 +72,7 @@ const COURRIELS = [
     bouton: 'Voir la fiche', reperes: ['{nom}', '{ressource}', '{lien}'], requis: ['{lien}'],
     objet: 'Proposition approuvée : {ressource}',
     texte: 'Bonjour,\n\nVotre proposition pour {ressource} a été approuvée. Merci !\n\n{lien}\n\nLe changement apparaît sur le site en quelques minutes.',
-    bilingue: true, boutonEn: 'View the entry',
+    bilingue: true, boutonEn: 'View entry',
     objetEn: 'Suggestion approved: {ressource}',
     texteEn: 'Hello,\n\nYour suggestion for {ressource} has been approved. Thank you!\n\n{lien}\n\nThe change will appear on the site within a few minutes.',
   },
@@ -217,7 +217,7 @@ function lienEnAnglais(lien) {
   const sans = diese < 0 ? adresse : adresse.slice(0, diese);
   const question = sans.indexOf('?');
   const chemin = question < 0 ? sans : sans.slice(0, question);
-  const parametres = (question < 0 ? '' : sans.slice(question + 1)).split('&').filter((x) => x && !/^lang(=|$)/.test(x));
+  const parametres = (question < 0 ? '' : sans.slice(question + 1)).split('&').filter((x) => x && !/^lang(=|$)/i.test(x));
   return `${chemin}?${[...parametres, 'lang=en'].join('&')}${ancre}`;
 }
 // Ce que dit {but du lien}, dans une langue.
@@ -349,7 +349,7 @@ function rendre(id, gabarit, valeurs, { propositions, valeursEn } = {}) {
 function enveloppe(corps, { bilingue = false } = {}) {
   const titre = bilingue
     ? `<h2 style="color:#0c2e53;margin:0 0 0.25rem;text-align:center;font-size:1.15rem">Cartographie du Réseau santé numérique</h2>
-<p lang="en" style="color:#0c2e53;margin:0 0 1.5rem;text-align:center;font-size:0.95rem;font-weight:600">Resource Map of the Digital Health Network</p>`
+<p lang="en" style="color:#0c2e53;margin:0 0 1.5rem;text-align:center;font-size:0.95rem;font-weight:600">Digital Health Resource Map</p>`
     : '<h2 style="color:#0c2e53;margin:0 0 1.5rem;text-align:center;font-size:1.15rem">Cartographie du Réseau santé numérique</h2>';
   return `<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;max-width:560px;margin:0 auto;padding:2rem;color:#1a202c">
 ${titre}

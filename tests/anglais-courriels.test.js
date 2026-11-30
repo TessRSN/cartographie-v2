@@ -55,7 +55,7 @@ test('chaque courriel qui ne va pas à l\'équipe a son texte anglais d\'origine
   const tout = PROPOSANTS.map((id) => `${G.origine(id).objetEn}\n${G.origine(id).texteEn}`).join('\n');
   assert.match(tout, /RSN resource map/);
   assert.ok(!/\b(mapping|cartography|record|listing|proposal)\b/i.test(tout));
-  assert.equal(G.courrielDe('approuvee').boutonEn, 'View the entry');
+  assert.equal(G.courrielDe('approuvee').boutonEn, 'View entry');
 });
 
 test('les deux courriels à l\'équipe restent en français seulement : ni texte anglais, ni message double', () => {
@@ -204,8 +204,8 @@ test('tout reste échappé dans les deux parties : le texte des gabarits comme l
 
 test('l\'enveloppe d\'un message bilingue : en-tête et pied dans les deux langues, sans version texte', () => {
   const html = G.enveloppe('<p>CORPS</p>', { bilingue: true });
-  assert.ok(html.indexOf('Cartographie du Réseau santé numérique') < html.indexOf('Resource Map of the Digital Health Network'));
-  assert.ok(html.indexOf('Resource Map of the Digital Health Network') < html.indexOf('<p>CORPS</p>'));
+  assert.ok(html.indexOf('Cartographie du Réseau santé numérique') < html.indexOf('Digital Health Resource Map'));
+  assert.ok(html.indexOf('Digital Health Resource Map') < html.indexOf('<p>CORPS</p>'));
   const pied = html.slice(html.indexOf('<p>CORPS</p>'));
   assert.ok(pied.includes('Réseau santé numérique (RSN)') && pied.includes('Digital Health Network (RSN)') && pied.includes(`mailto:${G.REPONSE}`));
   assert.equal(html.split('<h2').length, 2, 'un seul titre');
@@ -295,7 +295,7 @@ test('envoi : chaque courriel à un proposant part en UN message, objet double, 
   const attendus = {
     lien: { objet: 'Votre lien pour modifier la fiche CARTaGENE / Your link to edit the entry CARTaGENE', fr: ['modifier la fiche CARTaGENE', 'Ouvrir le formulaire', '24 heures'], en: ['edit the entry CARTaGENE', 'Open the form', '24 hours'], lien: 'https://site/proposer?fiche=cartagene&jeton=abc' },
     recue: { objet: 'Proposition reçue / Suggestion received', fr: ['<strong>Nouvelle : Outil X</strong>', 'sera examinée'], en: ['<strong>New: Outil X</strong>', 'will review it'] },
-    approuvee: { objet: 'Proposition approuvée : Outil X / Suggestion approved: Outil X', fr: ['<strong>Outil X</strong>', 'Voir la fiche', 'quelques minutes'], en: ['<strong>Outil X</strong>', 'View the entry', 'a few minutes'], lien: 'https://site/ressource/outil-x' },
+    approuvee: { objet: 'Proposition approuvée : Outil X / Suggestion approved: Outil X', fr: ['<strong>Outil X</strong>', 'Voir la fiche', 'quelques minutes'], en: ['<strong>Outil X</strong>', 'View entry', 'a few minutes'], lien: 'https://site/ressource/outil-x' },
     refusee: { objet: 'Proposition non retenue : Modification : Outil X / Suggestion not accepted: Edit: Outil X', fr: ['<strong>Modification : Outil X</strong>', '<em>Le lien ne mène nulle part.</em>', 'répondre à ce courriel'], en: ['<strong>Edit: Outil X</strong>', '<em>Le lien ne mène nulle part.</em>', 'reply to this email'] },
   };
   for (const id of PROPOSANTS) {
@@ -306,7 +306,7 @@ test('envoi : chaque courriel à un proposant part en UN message, objet double, 
     assert.deepEqual(Object.keys(m).sort(), ['from', 'html', 'replyTo', 'subject', 'to'], `${id} : pas de version texte brut`);
     assert.equal(m.subject, attendus[id].objet, id);
     assert.ok(m.html.indexOf(ANNONCE) > 0 && m.html.indexOf(ANNONCE) < m.html.indexOf('Bonjour'), id);
-    assert.ok(m.html.includes('Resource Map of the Digital Health Network') && m.html.includes('Digital Health Network (RSN)'), `${id} : en-tête et pied dans les deux langues`);
+    assert.ok(m.html.includes('Digital Health Resource Map') && m.html.includes('Digital Health Network (RSN)'), `${id} : en-tête et pied dans les deux langues`);
     const { fr, en } = parties(m.html);
     for (const morceau of attendus[id].fr) assert.ok(lisible(fr).includes(morceau), `${id} (fr) : ${morceau}`);
     for (const morceau of attendus[id].en) assert.ok(lisible(en).includes(morceau), `${id} (en) : ${morceau}`);
@@ -401,7 +401,7 @@ test('enregistrer : les quatre champs sont validés et rangés ; l\'anglais faut
   assert.equal(b.envois[0].subject, 'En ligne : Outil X / Online: Outil X');
   // La liste du panneau : les quatre champs en vigueur, et les quatre d'origine.
   const vue = (await b.courriels.lister()).liste.find((c) => c.id === 'approuvee');
-  assert.deepEqual([vue.bilingue, vue.boutonEn, vue.objet, vue.texte, vue.objetEn, vue.texteEn, vue.modifie, vue.anglaisDOrigine], [true, 'View the entry', range.objet, range.texte, range.objetEn, range.texteEn, true, false]);
+  assert.deepEqual([vue.bilingue, vue.boutonEn, vue.objet, vue.texte, vue.objetEn, vue.texteEn, vue.modifie, vue.anglaisDOrigine], [true, 'View entry', range.objet, range.texte, range.objetEn, range.texteEn, true, false]);
   assert.deepEqual(vue.origine, G.origine('approuvee'));
   // Une demande sans anglais (une page restée ouverte pendant la mise en ligne) garde l'anglais en vigueur.
   assert.deepEqual(await b.courriels.enregistrer({ id: 'approuvee', objet: 'Publié : {ressource}', texte: 'Bravo.\n\n{lien}', par: 'tess@exemple.ca' }), { ok: true, nom: 'Proposition approuvée' });
