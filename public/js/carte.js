@@ -90,7 +90,7 @@ function majPanneau(actif, horsCarte) {
   document.getElementById('listeHorsCarte').innerHTML = horsCarte.map((r) => {
     const cle = cleType(r.typePrincipal);
     const porteur = ((r.porteurs || [])[0] || {}).nom;
-    const detail = [porteur, r.typePrincipal ? (cle === 'autre' ? libelleDe('type', r.typePrincipal) : textes().typesCourts[cle]) : ''].filter(Boolean).map(e).join(' · ');
+    const detail = [porteur, r.typePrincipal ? textes().typesCourts[cle] : ''].filter(Boolean).map(e).join(' · ');
     return `<li><a class="type-${cle}" href="/ressource/${e(r.adresse)}" data-fiche="${e(r.adresse)}">${puceType(cle)}<span><strong>${e(r.nom)}</strong>${detail ? `<small>${detail}</small>` : ''}</span></a></li>`;
   }).join('');
 }

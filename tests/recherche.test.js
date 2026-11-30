@@ -147,7 +147,11 @@ test('statistiquesBandeau : principales normes et formats, de la plus fréquente
     fiche('A', { normes: ['BIDS', 'DICOM'] }), fiche('B', { normes: ['BIDS', 'BIDS'] }), fiche('C', { normes: ['DICOM', 'NIfTI'] }),
     fiche('D', { normes: ['BIDS'], outils: ['Docker'] }), fiche('E', {}),
   ], 2);
-  assert.deepEqual(s.normesPrincipales, [{ norme: 'BIDS', nombre: 3 }, { norme: 'DICOM', nombre: 2 }]);
+  assert.deepEqual(s.normesPrincipales, [{ norme: 'BIDS', nombre: 3, libelle: 'BIDS' }, { norme: 'DICOM', nombre: 2, libelle: 'DICOM' }]);
+  // En anglais, le libellé est le nom anglais de la norme ; la valeur, clé du filtre, ne change pas.
+  const cim = statistiquesBandeau([fiche('A', { normes: ['CIM-10'] }), fiche('B', { normes: ['CIM-10', 'Norme maison'] })], 6, 'en').normesPrincipales;
+  assert.deepEqual(cim, [{ norme: 'CIM-10', nombre: 2, libelle: 'ICD-10' }, { norme: 'Norme maison', nombre: 1, libelle: 'Norme maison' }]);
+  assert.equal(statistiquesBandeau([fiche('A', { normes: ['CIM-10'] })], 6, 'fr').normesPrincipales[0].libelle, 'CIM-10');
   assert.deepEqual(statistiquesBandeau([fiche('X')], 6).normesPrincipales, []);
 });
 

@@ -305,12 +305,12 @@ test('pluriels anglais : 0, 1 et 2', () => {
   assert.deepEqual(trois(E.fiche.sujetsCommuns), ['0 shared topics', '1 shared topic', '2 shared topics']);
   assert.deepEqual(trois(E.graphe.relieeA), ['Linked to 0 resources by shared topics', 'Linked to 1 resource by shared topics', 'Linked to 2 resources by shared topics']);
   assert.deepEqual(trois(E.graphe.ressourcesDuSujet), ['0 resources cover this topic', '1 resource covers this topic', '2 resources cover this topic']);
-  assert.deepEqual(trois(E.graphe.porteSur), ['Covers 0 common topics', 'Covers 1 common topic', 'Covers 2 common topics']);
+  assert.deepEqual(trois(E.graphe.porteSur), ['Covers 0 of these topics', 'Covers 1 of these topics', 'Covers 2 of these topics']);
   assert.equal(E.graphe.compte(0, 0), '0 resources, 0 connections shown');
   assert.equal(E.graphe.compte(1, 1), '1 resource, 1 connection shown');
   assert.equal(E.graphe.compte(2, 3), '2 resources, 3 connections shown');
   assert.equal(E.graphe.compteSujets(1, 1, 0), '1 resource, 1 topic');
-  assert.equal(E.graphe.compteSujets(12, 3, 2), '12 resources, 3 topics; 2 with no common topic');
+  assert.equal(E.graphe.compteSujets(12, 3, 2), '12 resources, 3 topics; 2 with none of these topics');
   assert.equal(E.liste.compte(0, 0), '0 resources');
   assert.equal(E.liste.compte(1, 1), '1 resource');
   assert.equal(E.liste.compte(2, 2), '2 resources');
@@ -564,4 +564,45 @@ test('pages servies : og:locale fr_CA et son alternative en_CA, sans hreflang ni
   assert.match(pages[2], /<p data-texte="fiche\.introuvable">Cette ressource n&#39;existe pas ou n&#39;est plus dans la cartographie\.<\/p>/);
   assert.match(rendreIntrouvable(gabarit, { origine: '', message: TEXTES.indisponible, cle: 'indisponible' }), /<p data-texte="indisponible">Les données ne sont pas disponibles pour le moment\.<\/p>/);
   assert.match(rendreIntrouvable(gabarit, { origine: '', message: 'Autre message' }), /<p>Autre message<\/p>/);
+});
+
+// ─── Corrections après la relecture de l'anglais ───
+test('vocabulaire anglais : « entry » ne désigne que la fiche, « lead » que le porteur', () => {
+  const E = TEXTES_EN;
+  // La saisie gardée dans le navigateur n'est pas une « entry ».
+  for (const texte of [E.contribuer.indisponible, E.contribuer.lienExpire]) {
+    assert.ok(!/entr(y|ies)/i.test(texte), texte);
+    assert.ok(/What you entered has been kept/.test(texte), texte);
+  }
+  // Le graphe par sujets : pas de « common topic », qui se lirait « sujet en commun ».
+  assert.equal(E.graphe.compteSujets(12, 3, 17), '12 resources, 3 topics; 17 with none of these topics');
+  assert.deepEqual([1, 2].map((n) => E.graphe.porteSur(n)), ['Covers 1 of these topics', 'Covers 2 of these topics']);
+  assert.ok(!/common topic/.test(JSON.stringify(E, (cle, v) => (typeof v === 'function' ? v(2, 3, 4) : v))));
+  // « accessed », pas « consulted ».
+  assert.equal(E.contribuer.champs.environnementSecurise.libelle, 'The data is accessed in a secure environment');
+  assert.equal(E.fiche.environnementSecuriseOui, 'The data is accessed in a secure environment, without downloading.');
+  // La personne responsable n'est pas « Lead » : ce mot est réservé au porteur.
+  assert.equal(E.fiche.responsable, 'Contact person');
+  assert.equal(E.contribuer.champs.responsable.libelle, 'Contact person');
+  assert.equal(E.contribuer.champs.profilResponsable.libelle, 'Profile of the contact person');
+  assert.ok(!/\blead\b(?! organization)/i.test([E.contribuer.champs.responsable.aide, E.contribuer.champs.profilResponsable.aide].join(' ')));
+  assert.deepEqual([E.filtres.porteur, E.fiche.portePar], ['Lead organization', 'Led by']);
+  // Le portrait : un même mot pour les trois listes.
+  assert.deepEqual([E.portrait.sujets, E.portrait.porteursTitre, E.portrait.normesTitre], ['Main topics', 'Main lead organizations', 'Main standards']);
+  // « Connexions de : X » → « Connections for X ».
+  assert.equal(TEXTES.selection.connexions('Atlas'), 'Connexions de : Atlas');
+  assert.equal(E.selection.connexions('Atlas'), 'Connections for Atlas');
+});
+
+test('fiche : un état ou un type inconnu qui contient du HTML est échappé, dans les deux langues', () => {
+  const PIEGE = '<img src=x onerror=alert(1)>"\'';
+  const f = fiche('X', { etat: PIEGE, typePrincipal: PIEGE, secondType: `Autre ${PIEGE}`, portee: PIEGE, frais: PIEGE, collecte: PIEGE, langues: [PIEGE], typesDonnees: [PIEGE], modesAcces: [PIEGE], liens: [{ nature: PIEGE, adresse: 'y', nom: PIEGE }] });
+  for (const html of [htmlFiche(f), enAnglais(() => htmlFiche(f)), htmlCarteFiche(f), enAnglais(() => htmlCarteFiche(f))]) {
+    assert.ok(!html.includes('<img src=x'), 'aucune balise venue des données');
+    assert.ok(!/title="[^"]*<img/.test(html) && !/"'"/.test(html.replace(/&quot;|&#39;/g, '')), 'ni dans un attribut');
+    assert.ok(html.includes('&lt;img src=x onerror=alert(1)&gt;&quot;&#39;'));
+  }
+  const en = enAnglais(() => htmlFiche(f));
+  assert.match(en, /<span class="card-tag etat-autre">&lt;img/);
+  assert.match(en, /<span class="card-tag type-autre" title="&lt;img[^"]*">/);
 });

@@ -22,7 +22,16 @@ function fauxElement(id = '') {
     setAttribute(nom, valeur) { this.attributs[nom] = String(valeur); }, getAttribute(nom) { return Object.prototype.hasOwnProperty.call(this.attributs, nom) ? this.attributs[nom] : null; }, removeAttribute(nom) { delete this.attributs[nom]; },
     addEventListener(nom, f) { (this.ecouteurs[nom] = this.ecouteurs[nom] || []).push(f); },
     append(...ajouts) { for (const a of ajouts) this.children.push(a); }, appendChild(a) { this.children.push(a); return a; }, insertBefore(a) { this.children.push(a); return a; }, replaceChildren(...ajouts) { this.children = ajouts; this.ecrit = ''; },
-    querySelector() { return fauxElement(); }, querySelectorAll() { return []; }, closest() { return null; }, contains() { return false; },
+    // Recherche parmi les descendants : « .classe », « input[type="checkbox"] », « input:checked ». Tout autre sélecteur : rien de connu.
+    descendants() { return this.children.filter((c) => typeof c !== 'string').flatMap((c) => [c, ...c.descendants()]); },
+    trouver(selecteur) {
+      const classe = /^\.([\w-]+)$/.exec(selecteur);
+      if (classe) return this.descendants().filter((d) => String(d.className).split(/\s+/).includes(classe[1]) || d.classList.contains(classe[1]));
+      if (selecteur === 'input[type="checkbox"]') return this.descendants().filter((d) => d.type === 'checkbox');
+      if (selecteur === 'input:checked') return this.descendants().filter((d) => d.type === 'checkbox' && d.checked);
+      return [];
+    },
+    querySelector(selecteur) { return this.trouver(selecteur)[0] || fauxElement(); }, querySelectorAll(selecteur) { return this.trouver(selecteur); }, closest() { return null; }, contains() { return false; },
     focus() {}, click() {}, remove() {}, scrollIntoView() {}, showModal() { this.open = true; }, close() { this.open = false; for (const f of this.ecouteurs.close || []) f({}); },
     getBoundingClientRect() { return { left: 0, right: 0, top: 0, bottom: 0, width: 0, height: 0 }; },
     ecrit: '',
@@ -128,7 +137,8 @@ function fausseAccueil({ recherche = '', retenue = null, chemin = '/', contribut
     document, location, fetch, history: historique, navigator: {}, URLSearchParams, URL, JSON, Math, Date, Object, Number, String, Array, Set, Map, Promise, RegExp, Error, Intl,
     console: { error: (...a) => erreurs.push(a.map((x) => (x && x.stack) || String(x)).join(' ')), log() {}, warn() {} },
     localStorage: { getItem: (cle) => (Object.prototype.hasOwnProperty.call(garde, cle) ? garde[cle] : null), setItem: (cle, v) => { garde[cle] = String(v); } },
-    matchMedia: () => ({ matches: false }), addEventListener: (nom, f) => { (ecouteursFenetre[nom] = ecouteursFenetre[nom] || []).push(f); }, scrollTo() {},
+    matchMedia: () => ({ matches: false }), addEventListener: (nom, f) => { (ecouteursFenetre[nom] = ecouteursFenetre[nom] || []).push(f); },
+    scrollY: 0, defilements: [], scrollTo(...args) { this.defilements.push(args); },
     setTimeout: (f, ms) => { const m = setTimeout(f, Math.min(ms || 0, 5)); if (m && m.unref) m.unref(); return m; }, clearTimeout, setInterval: () => 0, clearInterval() {},
     getComputedStyle: () => ({ getPropertyValue: () => '' }), prompt() {},
   };
@@ -374,4 +384,142 @@ test('accueil : le graphe est reconstruit dans la nouvelle langue (copie gardée
   assert.equal(p.vis.reseaux.length, 3);
   assert.ok(titres().includes('CBRAIN · Plateforme · Université McGill'));
   assert.deepEqual(p.erreurs, []);
+});
+
+// ─── Corrections après l'essai au navigateur et la relecture ───
+const cases = (p, id) => p.element(id).querySelectorAll('input[type="checkbox"]');
+
+test('accueil : les cases cochées d\'un filtre sont réellement cochées après une bascule, les autres non', async () => {
+  const p = fausseAccueil();
+  await p.repos();
+  p.C.definirFiltre('type', ['Logiciel ou application']);
+  p.C.definirFiltre('langue', ['Anglais']);
+  await p.repos();
+  const cochees = (id) => cases(p, id).filter((c) => c.checked).map((c) => c.value);
+  assert.ok(cases(p, 'filtreType').length >= 3);
+  assert.deepEqual(cochees('filtreType'), ['Logiciel ou application']);
+  const avant = cases(p, 'filtreType')[0];
+  await p.langue();
+  assert.notEqual(cases(p, 'filtreType')[0], avant, 'le menu est reconstruit dans la nouvelle langue');
+  assert.deepEqual(cochees('filtreType'), ['Logiciel ou application'], 'la valeur française reste la clé de la case');
+  assert.deepEqual(cochees('filtreLangue'), ['Anglais']);
+  assert.deepEqual(cochees('filtreEtat'), []);
+  // Le libellé du bouton du filtre dit la valeur cochée dans la langue.
+  assert.equal(p.element('filtreType').querySelector('.ms-label').textContent, 'Software or application');
+  assert.equal(p.element('filtreLangue').querySelector('.ms-label').textContent, 'English');
+  await p.langue();
+  assert.deepEqual(cochees('filtreType'), ['Logiciel ou application']);
+  assert.equal(p.element('filtreType').querySelector('.ms-label').textContent, 'Logiciel ou application');
+});
+
+test('accueil : six bascules, toujours un seul écouteur de clavier par boîte de filtre', async () => {
+  const p = fausseAccueil();
+  await p.repos();
+  for (let i = 0; i < 6; i += 1) await p.langue();
+  for (const id of ['filtreType', 'filtreModeAcces', 'filtrePorteur', 'filtreEtat', 'filtrePortee', 'filtreLangue', 'filtreNorme']) {
+    assert.equal((p.element(id).ecouteurs.keydown || []).length, 1, id);
+  }
+  assert.deepEqual(p.erreurs, []);
+});
+
+test('accueil : dans le portrait en anglais, une norme porte son nom anglais (« ICD-10 »), et reste la clé du filtre', async () => {
+  const ressources = RESSOURCES().map((r, i) => ({ ...r, normes: i < 3 ? ['CIM-10', 'BIDS'] : ['BIDS'] }));
+  const p = fausseAccueil({ ressources });
+  await p.repos();
+  assert.ok(p.texte('normesPrincipales').includes('<span>CIM-10</span>'));
+  await p.langue();
+  assert.ok(p.texte('normesPrincipales').includes('<span>ICD-10</span>') && !p.texte('normesPrincipales').includes('<span>CIM-10</span>'), p.texte('normesPrincipales'));
+  assert.ok(p.texte('normesPrincipales').includes('data-valeur="CIM-10"'), 'le filtre garde la valeur de la fiche');
+  assert.ok(p.texte('normesPrincipales').includes('<span>BIDS</span>'));
+  // Le filtre « Normes et formats », lui, n'est pas traduit.
+  assert.ok(p.texte('filtreNorme').includes('CIM-10'));
+});
+
+test('accueil : le bouton de langue de la fenêtre de fiche retraduit la fiche sans la fermer', async () => {
+  const p = fausseAccueil();
+  await p.repos();
+  const bouton = p.element('langueFiche');
+  assert.deepEqual([p.element('codeLangueFiche').textContent, bouton.attributs.lang, bouton.attributs['aria-label'], bouton.title], ['EN', 'en', 'Switch to English', 'Switch to English']);
+  p.C.ouvrirFiche('atlas');
+  let focus = 0;
+  p.element('fermerFiche').focus = () => { focus += 1; };
+  await p.clic('langueFiche');
+  assert.deepEqual(p.erreurs, []);
+  assert.equal(p.element('fenetreFiche').open, true, 'la fiche reste ouverte');
+  assert.equal(focus, 0, 'le focus ne quitte pas le bouton de langue');
+  assert.ok(p.texte('contenuFiche').includes('>Access<') && p.texte('contenuFiche').includes('Is part of: <a'));
+  assert.equal(p.document.title, 'Atlas | RSN Resource Map');
+  assert.equal(p.garde['rsn-lang'], 'en');
+  assert.deepEqual([p.element('codeLangueFiche').textContent, bouton.attributs.lang, bouton.attributs['aria-label']], ['FR', 'fr', 'Passer au français']);
+  assert.deepEqual([p.element('codeLangue').textContent, p.element('boutonLangue').attributs.lang], ['FR', 'fr'], 'le bouton du bandeau suit');
+  await p.clic('langueFiche');
+  assert.ok(p.texte('contenuFiche').includes('Y accéder'));
+  // Dans le gabarit : dans la fenêtre de fiche, avant le bouton « Modifier », sans texte visible autre que le code.
+  const html = lirePublic('gabarit.html');
+  const fenetre = html.slice(html.indexOf('id="fenetreFiche"'), html.indexOf('id="contenuFiche"'));
+  assert.match(fenetre, /<button type="button" class="fiche-langue" id="langueFiche" lang="en" aria-label="Switch to English" title="Switch to English"><span id="codeLangueFiche" aria-hidden="true">EN<\/span><\/button>/);
+  assert.ok(fenetre.indexOf('id="langueFiche"') < fenetre.indexOf('id="modifierFiche"'));
+  // Sur téléphone, l'en-tête de la fiche laisse la place aux boutons, avec ou sans « Modifier ».
+  const css = lirePublic('css', 'styles.css');
+  assert.match(css, /\.fiche-outils \{[^}]*position: absolute[^}]*display: flex/);
+  assert.match(css, /@media \(max-width: 520px\) \{ \.fenetre-fiche \.fiche-entete \{ padding-right: 2\.2rem; padding-top: 2\.4rem; \}/);
+});
+
+test('accueil : un type hors des cinq connus se dit « Autre » (« Other ») partout, sauf sur la fiche elle-même', async () => {
+  const ressources = RESSOURCES().concat([FICHE('Regroupement Z', { typePrincipal: 'Initiative ou regroupement', lieu: null }), FICHE('Regroupement Y', { typePrincipal: 'Initiative ou regroupement' })]);
+  const p = fausseAccueil({ ressources, graphe: true });
+  await p.repos();
+  p.C.definirFiltre('type', ['Initiative ou regroupement']);
+  p.C.definirFiltre('horsCarte', true);
+  await p.repos();
+  assert.ok(dit(p.selections[0]).includes('Type : Autre') && !dit(p.selections[0]).includes('Type : Initiative'));
+  assert.ok(p.texte('listeHorsCarte').includes('Mila · Autre'), p.texte('listeHorsCarte'));
+  assert.ok(p.texte('legendeTypes').includes('Autre'));
+  const marqueur = p.L.marqueurs.filter((m) => /Mila/.test(m.infobulle)).pop();
+  assert.ok(marqueur.fenetre().includes('<small>Autre</small>'));
+  p.C.definirFiltre('horsCarte', false);
+  p.C.definirVue('connexions');
+  await p.repos(); await p.repos();
+  const titres = () => p.vis.reseaux[p.vis.reseaux.length - 1].noeuds.tous().map((n) => n.title);
+  assert.ok(titres().includes('Regroupement Z · Autre · Mila'), titres().join(' / '));
+  await p.langue();
+  await p.repos(); await p.repos();
+  assert.ok(dit(p.selections[0]).includes('Type: Other'));
+  assert.ok(titres().includes('Regroupement Z · Other · Mila'), titres().join(' / '));
+  assert.ok(p.texte('legendeTypes').includes('Other'));
+  // La carte de la fiche, comme avant, donne le nom complet du type.
+  assert.ok(p.texte('cartes').includes('<span>Initiative or consortium</span>'));
+  assert.deepEqual(p.erreurs, []);
+});
+
+test('accueil : la bascule ne fait pas défiler la page, et le graphe affiché ne disparaît pas le temps d\'être refait', async () => {
+  const p = fausseAccueil({ graphe: true });
+  await p.repos();
+  p.C.definirVue('connexions');
+  await p.repos(); await p.repos();
+  const zone = p.element('zoneConnexions');
+  assert.equal(zone.classList.contains('hidden'), false);
+  const caches = [];
+  const ajouter = zone.classList.add;
+  zone.classList.add = (...classes) => { caches.push(...classes); ajouter(...classes); };
+  p.fenetre.scrollY = 640;
+  p.fenetre.defilements.length = 0;
+  await p.langue();
+  await p.repos(); await p.repos();
+  assert.ok(!caches.includes('hidden'), 'la zone du graphe garde sa hauteur : la page ne remonte pas');
+  assert.equal(p.vis.reseaux.length, 2, 'le graphe est bien refait');
+  assert.deepEqual(JSON.parse(JSON.stringify(p.fenetre.defilements)), [[0, 640]], 'la position de défilement est remise telle quelle');
+  assert.equal(p.texte('texteIntroConnexions').startsWith('Each dot'), true);
+  assert.deepEqual(p.erreurs, []);
+});
+
+test('accueil : « Connexions de : X » se dit « Connections for X »', async () => {
+  const p = fausseAccueil({ graphe: true });
+  await p.repos();
+  p.C.definirVue('connexions');
+  p.C.etat.centree = 'atlas';
+  p.C.rafraichir();
+  assert.ok(dit(p.selections[0]).includes('Connexions de : Atlas'));
+  await p.langue();
+  assert.ok(dit(p.selections[0]).includes('Connections for Atlas') && !dit(p.selections[0]).includes('Connections for:'));
 });

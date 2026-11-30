@@ -257,7 +257,9 @@ function statistiquesBandeau(ressources, combien, langue) {
     types,
     sujets: sujets.slice(0, n).map(({ sujet, nombre }) => ({ sujet, nombre })),
     porteursPrincipaux: porteurs.slice(0, n).map(({ nom, nombre }) => ({ nom, nombre })),
-    normesPrincipales: normes.slice(0, n),
+    // « norme » reste la valeur de la fiche (la clé du filtre) ; « libelle » est ce que le portrait
+    // affiche : en anglais, le nom anglais de la norme quand la table des sujets en donne un (« ICD-10 »).
+    normesPrincipales: normes.slice(0, n).map(({ norme, nombre }) => ({ norme, nombre, libelle: langue === 'en' ? (libelles.libelleSujet(mots.cleMotCle(norme), 'en', [[norme, 1]]) || norme) : norme })),
   };
 }
 

@@ -72,6 +72,11 @@ function poserLesTextes() {
 // cochées restent cochées), étiquettes de sélection, liste, portrait, suggestions, fiche ouverte,
 // fenêtre « proposer », titre de l'onglet. La carte et le graphe suivent par le motif « langue ».
 function appliquerLangue() {
+  // La page ne doit pas défiler : la position est notée, puis remise une fois tout redessiné.
+  const position = typeof window.scrollY === 'number' ? window.scrollY : null;
+  try { redireLaPage(); } finally { if (position !== null) window.scrollTo(0, position); }
+}
+function redireLaPage() {
   poserLesTextes();
   majDemandeLien();
   // Avant l'arrivée des données, seuls les textes déjà en place changent (légende et aide du graphe comprises).
@@ -146,6 +151,8 @@ function fermerMenus() {
   });
 }
 
+const boitesEcoutees = new Set();   // boîtes de filtre qui ont déjà leur écouteur de clavier
+
 function construireMenu(cle, valeurs) {
   const id = FILTRES[cle];
   const boite = $(id);
@@ -186,9 +193,15 @@ function construireMenu(cle, valeurs) {
   });
   // Le menu reste ouvert pendant qu'on coche ; Échap le referme et rend le focus au bouton.
   panneau.addEventListener('click', (ev) => ev.stopPropagation());
-  boite.addEventListener('keydown', (ev) => {
-    if (ev.key === 'Escape' && panneau.classList.contains('open')) { ev.stopPropagation(); fermerMenus(); bouton.focus(); }
-  });
+  // La boîte survit à la reconstruction du menu (changement de langue) : son écouteur n'est posé
+  // qu'une fois, et retrouve le bouton et le panneau du moment.
+  if (!boitesEcoutees.has(boite)) {
+    boitesEcoutees.add(boite);
+    boite.addEventListener('keydown', (ev) => {
+      const ouvert = boite.querySelector('.ms-panel');
+      if (ev.key === 'Escape' && ouvert && ouvert.classList.contains('open')) { ev.stopPropagation(); fermerMenus(); const b = boite.querySelector('.ms-btn'); if (b) b.focus(); }
+    });
+  }
   boite.append(bouton, panneau);
 }
 
@@ -337,13 +350,14 @@ function elementsSelection() {
     for (const valeur of etat.filtres[cle]) {
       // La valeur française reste la clé ; l'étiquette montre son libellé dans la langue courante.
       const complet = libelleDe(cle, valeur);
-      const court = cle === 'porteur' ? nomCourt(valeur) : cle === 'type' && cleType(valeur) !== 'autre' ? T.typesCourts[cleType(valeur)] : complet;
+      // Un type hors des cinq connus se dit « Autre », comme dans la légende et le portrait.
+      const court = cle === 'porteur' ? nomCourt(valeur) : cle === 'type' ? T.typesCourts[cleType(valeur)] : complet;
       elements.push({ libelle: `${T.filtres[cle]}${T.deuxPoints}${court}`, titre: complet, retirer: () => basculerFiltre(cle, valeur) });
     }
   }
   if (etat.filtres.horsCarte) elements.push({ libelle: T.filtres.horsCarte, retirer: () => definirFiltre('horsCarte', false) });
   const centree = etat.vue === 'connexions' && etat.centree ? parAdresse(etat.centree) : null;
-  if (centree) elements.push({ libelle: `${T.selection.connexions}${T.deuxPoints}${centree.nom}`, retirer: () => libererCentree() });
+  if (centree) elements.push({ libelle: T.selection.connexions(centree.nom), retirer: () => libererCentree() });
   return elements;
 }
 
@@ -423,7 +437,7 @@ function afficherPortrait() {
   $('panneauTypes').classList.remove('hidden');
   $('sujetsPrincipaux').innerHTML = chiffres.sujets.map((s) => jeton('sujet', s.sujet, s.nombre, s.sujet, memeSujet(s.sujet, etat.requete))).join('');
   // Un clic sur une norme coche le filtre « Normes et formats ». La ligne disparaît si aucune fiche n'en porte.
-  $('normesPrincipales').innerHTML = chiffres.normesPrincipales.map((n) => jeton('norme', n.norme, n.nombre, n.norme, etat.filtres.norme.includes(n.norme))).join('');
+  $('normesPrincipales').innerHTML = chiffres.normesPrincipales.map((n) => jeton('norme', n.norme, n.nombre, n.libelle || n.norme, etat.filtres.norme.includes(n.norme), n.libelle && n.libelle !== n.norme ? n.norme : '')).join('');
   $('rangeeNormes').hidden = !chiffres.normesPrincipales.length;
   $('porteursPrincipaux').innerHTML = chiffres.porteursPrincipaux.map((p) => jeton('porteur', p.nom, p.nombre, nomCourt(p.nom), etat.filtres.porteur.includes(p.nom), p.nom)).join('');
   const ouvert = !bandeau.classList.contains('closed');
@@ -920,6 +934,9 @@ function demarrer() {
   majSelecteurVue();
   $('boutonTheme').addEventListener('click', basculerTheme);
   $('boutonLangue').addEventListener('click', basculerLangue);
+  // Le même bouton dans la fenêtre de fiche : sous elle, le bandeau est inerte. La fiche reste
+  // ouverte et se redit dans l'autre langue ; le focus reste sur le bouton.
+  $('langueFiche').addEventListener('click', basculerLangue);
   // Retour sur la page par le bouton Précédent (page gardée par le navigateur) : la langue a pu
   // changer ailleurs, sur une fiche ou sur /proposer. Toute la page suit, pas seulement les textes du gabarit.
   window.addEventListener('pageshow', () => {

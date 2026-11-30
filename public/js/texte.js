@@ -34,7 +34,7 @@ const TEXTES = {
     tous: 'Tous', effacer: 'Tout réinitialiser', retirer: 'Retirer', horsCarte: 'En ligne ou hors Québec',
   },
   // Étiquettes de la sélection en cours, affichées sur la carte ou le graphe et au-dessus de la liste.
-  selection: { titre: 'Sélection en cours', recherche: 'Recherche', connexions: 'Connexions de' },
+  selection: { titre: 'Sélection en cours', recherche: 'Recherche', connexions: (nom) => `Connexions de : ${nom}` },
   // Étiquette d'accès d'une carte de fiche : « Accès : Ouvert », « Accès : non précisé par la ressource ».
   acces: (mode) => `Accès : ${/^non précisé/i.test(mode) ? mode.charAt(0).toLowerCase() + mode.slice(1) : mode}`,
   autresSujets: (n) => (n > 1 ? `${n} autres sujets` : '1 autre sujet'),
@@ -1041,7 +1041,7 @@ const TEXTES_EN = {
     type: 'Type', modeAcces: 'Access type', porteur: 'Lead organization', etat: 'Status', portee: 'Scope', langue: 'Language', norme: 'Standards and formats',
     tous: 'All', effacer: 'Reset all', retirer: 'Remove', horsCarte: 'Online or outside Quebec',
   },
-  selection: { titre: 'Current selection', recherche: 'Search', connexions: 'Connections of' },
+  selection: { titre: 'Current selection', recherche: 'Search', connexions: (nom) => `Connections for ${nom}` },
   // « Access: Open », « Access: not specified by the resource ».
   acces: (mode) => {
     const libelle = String(libelleDe('modeAcces', mode, 'en') || '');
@@ -1086,9 +1086,9 @@ const TEXTES_EN = {
     modeRessources: 'Resource to resource',
     modeSujets: 'By topic',
     introSujets: 'Each label is a topic shared by at least five resources; each dot is a resource, attached to its topics. Click a topic or a dot to see what is attached to it.',
-    compteSujets: (n, s, k) => `${n} ${n === 1 ? 'resource' : 'resources'}, ${s} ${s === 1 ? 'topic' : 'topics'}${k ? `; ${k} with no common topic` : ''}`,
+    compteSujets: (n, s, k) => `${n} ${n === 1 ? 'resource' : 'resources'}, ${s} ${s === 1 ? 'topic' : 'topics'}${k ? `; ${k} with none of these topics` : ''}`,
     ressourcesDuSujet: (n) => (n === 1 ? '1 resource covers this topic' : `${n} resources cover this topic`),
-    porteSur: (n) => (n === 1 ? 'Covers 1 common topic' : `Covers ${n} common topics`),
+    porteSur: (n) => (n === 1 ? 'Covers 1 of these topics' : `Covers ${n} of these topics`),
     vide: 'No links between the resources shown.',
     indisponible: 'The graph could not be loaded. Check your connection and reload the page.',
     aide: 'Two resources are linked when they share distinctive topics.',
@@ -1144,7 +1144,7 @@ const TEXTES_EN = {
       commentAcceder: { libelle: 'How to access it', aide: 'The link to the page that explains how to get access or apply.' },
       frais: { libelle: 'Fees' },
       reserveA: { libelle: 'Restricted to', aide: 'If access is limited to certain people.' },
-      environnementSecurise: { libelle: 'The data is consulted in a secure environment' },
+      environnementSecurise: { libelle: 'The data is accessed in a secure environment' },
       portee: { libelle: 'Scope' },
       langues: { libelle: 'Languages' },
       motsCles: { libelle: 'Keywords', aide: 'The topics covered. Choose from the list or add your own.' },
@@ -1153,8 +1153,8 @@ const TEXTES_EN = {
       financePar: { libelle: 'Funded by' },
       doi: { libelle: 'DOI', aide: 'In the form https://doi.org/…' },
       contact: { libelle: 'Contact email', aide: 'A public address, shown on the entry.' },
-      responsable: { libelle: 'Lead', aide: 'The name of the person in charge, shown on the entry.' },
-      profilResponsable: { libelle: 'Profile of the lead', aide: 'A link to their university profile or member directory page. The name of the lead will link to it.' },
+      responsable: { libelle: 'Contact person', aide: 'The name of the person in charge of the resource, shown on the entry.' },
+      profilResponsable: { libelle: 'Profile of the contact person', aide: 'A link to their university profile or member directory page. Their name will link to it.' },
       logo: { libelle: 'Logo', aide: 'Upload an image, or give its web address.' },
       population: { libelle: 'Population', aide: 'Who the data describes.' },
       periode: { libelle: 'Period covered', aide: 'For example 2009 to present.' },
@@ -1188,14 +1188,14 @@ const TEXTES_EN = {
     precedent: 'Back', suivant: 'Continue', envoyer: 'Send suggestion', envoiEnCours: 'Sending…',
     erreursEnHaut: 'Some fields need to be corrected before you continue.',
     aucunChangement: 'You have not changed anything yet.',
-    indisponible: 'The service is unavailable at the moment. Your entries have been kept: please try again in a few minutes.',
+    indisponible: 'The service is unavailable at the moment. What you entered has been kept in this browser: please try again in a few minutes.',
     merciTitre: 'Thank you, your suggestion has been sent',
     merci: 'A member of the team will review it. You will receive an email as soon as a decision is made.',
     merciApprouvee: 'Your suggestion has been approved. The change will appear on the site within a few minutes.',
     retourCarte: 'Back to the resource map',
     lienTitre: 'Receive a link by email',
     lienIntro: 'To suggest a resource, enter your email address: we will send you a link to the form.',
-    lienExpire: 'This link is no longer valid: it lasts 24 hours and can be used only once. Request a new one: your entries have been kept in this browser.',
+    lienExpire: 'This link is no longer valid: it lasts 24 hours and can be used only once. Request a new one. What you entered has been kept in this browser.',
     ficheIntrouvable: 'This entry is no longer in the resource map.',
     courriel: 'Your email address',
     recevoir: 'Send me the link',
@@ -1212,9 +1212,9 @@ const TEXTES_EN = {
     voir: 'See the resource map at a glance',
     deplier: 'Expand statistics', replier: 'Collapse',
     types: 'Resource types', typesAide: 'Main type of each entry',
-    sujets: 'Top topics', sujetsAide: 'Number of entries',
-    porteursTitre: 'Top lead organizations', porteursAide: 'Number of entries',
-    normesTitre: 'Top standards', normesAide: 'Number of entries',
+    sujets: 'Main topics', sujetsAide: 'Number of entries',
+    porteursTitre: 'Main lead organizations', porteursAide: 'Number of entries',
+    normesTitre: 'Main standards', normesAide: 'Number of entries',
     pourcent: (x) => `${Math.round(x)}%`,
   },
   suggestions: { sujets: 'Topics', porteurs: 'Lead organizations', ressources: 'Resources' },
@@ -1232,12 +1232,12 @@ const TEXTES_EN = {
     commentAcceder: 'How to access it',
     frais: 'Fees',
     environnementSecurise: 'Secure environment',
-    environnementSecuriseOui: 'The data is consulted in a secure environment, without downloading.',
+    environnementSecuriseOui: 'The data is accessed in a secure environment, without downloading.',
     reserveA: 'Restricted to',
     visiter: 'Visit the website',
     autresLiens: 'Other links',
     contact: 'Contact',
-    responsable: 'Lead',
+    responsable: 'Contact person',
     portePar: 'Led by',
     autresNoms: 'Also known as',
     detailsJeu: 'The dataset',
@@ -1405,15 +1405,18 @@ function poserTextes(page) {
 }
 // Le bouton de langue montre la langue vers laquelle on va (« EN » sur la page française), comme le
 // bottin. Son libellé pour les lecteurs d'écran est écrit dans cette langue, avec l'attribut lang.
+// Deux boutons au plus : celui du bandeau, et celui de la fenêtre de fiche (le bandeau est inerte sous elle).
 function majBoutonLangue(page) {
-  const bouton = page.getElementById('boutonLangue');
-  if (!bouton) return;
   const T = textes().langue;
-  bouton.setAttribute('lang', T.attribut);
-  bouton.setAttribute('aria-label', T.nom);
-  bouton.title = T.nom;
-  const code = page.getElementById('codeLangue');
-  if (code) code.textContent = T.code;
+  for (const [idBouton, idCode] of [['boutonLangue', 'codeLangue'], ['langueFiche', 'codeLangueFiche']]) {
+    const bouton = page.getElementById(idBouton);
+    if (!bouton) continue;
+    bouton.setAttribute('lang', T.attribut);
+    bouton.setAttribute('aria-label', T.nom);
+    bouton.title = T.nom;
+    const code = page.getElementById(idCode);
+    if (code) code.textContent = T.code;
+  }
 }
 // La langue de la page à son arrivée : lue dans l'adresse et le navigateur, puis rendue courante.
 function amorcerLangue(fenetre) {

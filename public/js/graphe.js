@@ -511,7 +511,7 @@ function construire() {
       id: n.adresse,
       label: n.nom.length > 30 ? n.nom.slice(0, 28) + '…' : n.nom,
       // Le porteur n'est pas répété quand il porte le même nom que la ressource.
-      title: [n.nom, n.type ? (cleDuType === 'autre' ? libelleDe('type', n.type) : textes().typesCourts[cleDuType]) : '', porteur && porteur !== n.nom ? porteur : ''].filter(Boolean).join(' · '),
+      title: [n.nom, n.type ? textes().typesCourts[cleDuType] : '', porteur && porteur !== n.nom ? porteur : ''].filter(Boolean).join(' · '),
       // En mode sujets, les ressources sont plus petites : ce sont les sujets qu'on lit d'abord.
       size: parSujets ? (logo ? 20 : 15) : tailleNoeud(g.degre.get(n.adresse) || 0, !!logo),
       font: police(sombre),
@@ -606,7 +606,11 @@ function changerLangue(etat) {
   if (!etat.pret || etat.vue !== 'connexions') return;
   // La ressource centrée par « Voir ses connexions » le reste dans le graphe reconstruit.
   if (etat.centree) aCentrer = etat.centree;
-  afficher();
+  // Graphe à l'écran : il est refait sur place, sans cacher sa zone. La cacher le temps du calcul
+  // raccourcissait la page, qui remontait alors en haut.
+  const zone = $('zoneConnexions');
+  if (typeof vis !== 'undefined' && vis.Network && !zone.classList.contains('hidden') && !affichageEnCours) construire();
+  else afficher();
 }
 
 function suivre(etat, motif) {
