@@ -190,6 +190,8 @@ const TEXTES = {
     merci: "Une personne de l'équipe va l'examiner. Vous recevrez un courriel dès qu'une décision sera prise.",
     merciApprouvee: 'Votre proposition est approuvée. Le changement apparaît sur le site en quelques minutes.',
     retourCarte: 'Retour à la cartographie',
+    // Le champ caché de « Recevoir un lien », que seuls les robots remplissent.
+    piege: 'Laisser ce champ vide',
     lienTitre: 'Recevoir un lien par courriel',
     lienIntro: 'Pour proposer une ressource, donnez votre adresse courriel : nous vous envoyons un lien vers le formulaire.',
     lienExpire: "Ce lien n'est plus valable : il dure 24 heures et sert une seule fois. Demandez-en un nouveau : votre saisie est gardée dans ce navigateur.",
@@ -1195,6 +1197,7 @@ const TEXTES_EN = {
     merci: 'A member of the team will review it. You will receive an email as soon as a decision is made.',
     merciApprouvee: 'Your suggestion has been approved. The change will appear on the site within a few minutes.',
     retourCarte: 'Back to the resource map',
+    piege: 'Leave this field empty',
     lienTitre: 'Receive a link by email',
     lienIntro: 'To suggest a resource, enter your email address: we will send you a link to the form.',
     lienExpire: 'This link is no longer valid: it lasts 24 hours and can be used only once. Request a new one. What you entered has been kept in this browser.',
