@@ -16,7 +16,7 @@ test("l'expéditeur et l'adresse de réponse sont ceux de la cartographie", asyn
   assert.equal(envois[0].from, 'Cartographie du RSN <cartographie@cartographie.rsn.quebec>');
   assert.equal(envois[0].replyTo, 'rsn.gestion@rimuhc.ca');
   assert.deepEqual(envois[0].to, ['p@exemple.org']);
-  assert.equal(envois[0].subject, 'Votre lien pour proposer une ressource');
+  assert.equal(envois[0].subject, 'Votre lien pour proposer une ressource / Your link to suggest a resource');
   assert.ok(envois[0].html.includes('https://site/proposer?jeton=abc'));
   assert.ok(envois[0].html.includes('24 heures'));
 });
@@ -30,7 +30,7 @@ test("l'expéditeur suit les réglages", async () => {
 test("le lien pour modifier nomme la fiche", async () => {
   const { courriels, envois } = banc();
   await courriels.lienProposer({ a: 'p@exemple.org', lien: 'https://site/x', nomFiche: 'CARTaGENE' });
-  assert.equal(envois[0].subject, 'Votre lien pour modifier la fiche CARTaGENE');
+  assert.equal(envois[0].subject, 'Votre lien pour modifier la fiche CARTaGENE / Your link to edit the entry CARTaGENE');
 });
 
 test("en mode d'essai, tout part vers l'adresse d'essai", async () => {
@@ -148,7 +148,8 @@ function bancReglages({ env = {}, reglages = {}, brut = {}, pannes = {}, echec =
   const courriels = creerCourriels({ envoyeur, env: complet, journal, reglages: socle, roleDe });
   return { courriels, envois, lignes, faux, socle };
 }
-// Les six courriels, chacun avec de quoi le remplir.
+// Les six courriels, chacun avec de quoi le remplir. Les quatre premiers vont aux personnes qui
+// proposent : un message dans les deux langues, objet « français / anglais » (anglais-courriels.test.js).
 const LES_SIX = {
   lien: (c, a) => c.lienProposer({ a, lien: 'https://site/proposer?jeton=abc', nomFiche: 'CARTaGENE' }),
   recue: (c, a) => c.propositionRecue({ a, titre: 'Nouvelle : Outil X', destinataire: 'Pat' }),
@@ -158,10 +159,10 @@ const LES_SIX = {
   resume: (c, a) => c.resumeHebdomadaire({ a, propositions: [{ titre: 'Nouvelle : Outil X', proposeLe: '2026-11-20T15:00:00.000Z' }], lienPanneau: 'https://site/admin', destinataire: 'Maxime' }),
 };
 const ATTENDUS = {
-  lien: { objet: 'Votre lien pour modifier la fiche CARTaGENE', contient: ['https://site/proposer?jeton=abc', 'modifier la fiche CARTaGENE', 'Ouvrir le formulaire', '24 heures'] },
-  recue: { objet: 'Proposition reçue', contient: ['<strong>Nouvelle : Outil X</strong>', 'sera examinée'] },
-  approuvee: { objet: 'Proposition approuvée : Outil X', contient: ['<strong>Outil X</strong>', 'https://site/ressource/outil-x', 'Voir la fiche', 'quelques minutes'] },
-  refusee: { objet: 'Proposition non retenue : Nouvelle : Outil X', contient: ['<strong>Nouvelle : Outil X</strong>', '<em>Le lien ne mène nulle part.</em>', 'répondre à ce courriel'] },
+  lien: { objet: 'Votre lien pour modifier la fiche CARTaGENE / Your link to edit the entry CARTaGENE', contient: ['https://site/proposer?jeton=abc', 'modifier la fiche CARTaGENE', 'Ouvrir le formulaire', '24 heures'] },
+  recue: { objet: 'Proposition reçue / Suggestion received', contient: ['<strong>Nouvelle : Outil X</strong>', 'sera examinée'] },
+  approuvee: { objet: 'Proposition approuvée : Outil X / Suggestion approved: Outil X', contient: ['<strong>Outil X</strong>', 'https://site/ressource/outil-x', 'Voir la fiche', 'quelques minutes'] },
+  refusee: { objet: 'Proposition non retenue : Nouvelle : Outil X / Suggestion not accepted: New: Outil X', contient: ['<strong>Nouvelle : Outil X</strong>', '<em>Le lien ne mène nulle part.</em>', 'répondre à ce courriel'] },
   panneau: { objet: "Votre lien vers le panneau d'approbation", contient: ['https://site/admin?jeton=abc', 'Entrer dans le panneau', '1 heure'] },
   resume: { objet: '1 proposition à examiner dans la cartographie', contient: ['Nouvelle : Outil X', '20 novembre', 'https://site/admin', 'Ouvrir le panneau', 'une fois par semaine'] },
 };
@@ -259,12 +260,13 @@ test('un gabarit modifié dans le panneau est utilisé', async () => {
     'courriel.resume': { objet: 'Cette semaine : {nombre de propositions}', texte: 'Bonjour {nom},\n\n{lien}' },
   } });
   await LES_SIX.approuvee(b.courriels, 'p@exemple.org');
-  assert.equal(b.envois[0].subject, 'En ligne : Outil X');
+  // Des réglages d'avant les deux langues : le français du panneau, puis l'anglais d'origine.
+  assert.equal(b.envois[0].subject, 'En ligne : Outil X / Suggestion approved: Outil X');
   assert.ok(b.envois[0].html.includes('<p>Bonjour Pat,</p><p>La fiche <strong>Outil X</strong> est en ligne.</p>'));
   assert.ok(b.envois[0].html.includes('href="https://site/ressource/outil-x"'));
   assert.ok(!b.envois[0].html.includes('quelques minutes'), 'le texte d\'origine n\'est plus là');
   await LES_SIX.refusee(b.courriels, 'p@exemple.org');
-  assert.equal(b.envois[1].subject, 'Refus');
+  assert.equal(b.envois[1].subject, 'Refus / Suggestion not accepted: New: Outil X');
   assert.ok(b.envois[1].html.includes('<p>Motif :<br><em>Le lien ne mène nulle part.</em></p>'));
   await LES_SIX.resume(b.courriels, 'm@exemple.org');
   assert.equal(b.envois[2].subject, 'Cette semaine : 1 proposition');
@@ -308,7 +310,7 @@ test('échappement de bout en bout : nom de fiche, commentaire et texte de gabar
     assert.ok(!/<script|<b>|piege\.exemple"|href="https:\/\/piege/.test(m.html), m.subject);
     assert.ok(m.html.includes('&lt;script&gt;alert(1)&lt;/script&gt;'), m.subject);
     assert.ok(!/[\r\n]/.test(m.subject));
-    // Les seuls liens : le bouton du courriel s'il en a un, et l'adresse de réponse.
+    // Les seuls liens : le bouton du courriel s'il en a un (un par langue), et l'adresse de réponse.
     const hrefs = [...m.html.matchAll(/href="([^"]*)"/g)].map((x) => x[1]);
     assert.ok(hrefs.every((h) => h.startsWith('https://site/') || h === 'mailto:rsn.gestion@rimuhc.ca'), hrefs.join(' '));
   }
@@ -336,11 +338,11 @@ test('« M\'envoyer un essai » : valeurs d\'exemple, « [ESSAI] » dans l\'obje
     assert.ok(m.subject.startsWith('[ESSAI] '), id);
     assert.ok(!/\{[^{}]*\}/.test(m.subject + m.html), `${id} : rempli`);
   }
-  assert.equal(b.envois[2].subject, '[ESSAI] En ligne : CARTaGENE', 'le texte en vigueur');
+  assert.equal(b.envois[2].subject, '[ESSAI] En ligne : CARTaGENE / Suggestion approved: CARTaGENE', 'le texte en vigueur');
   assert.ok(b.envois[0].html.includes('href="https://carto.exemple/proposer?'));
   // Un brouillon pas encore enregistré peut être essayé ; invalide, il ne part pas.
   await b.courriels.essai({ id: 'recue', a: 'tess@exemple.ca', objet: 'Brouillon {nom}', texte: 'Texte du brouillon' });
-  assert.equal(b.envois.at(-1).subject, '[ESSAI] Brouillon Sandrine');
+  assert.equal(b.envois.at(-1).subject, '[ESSAI] Brouillon Sandrine / Suggestion received');
   const avant = b.envois.length;
   const refus = await b.courriels.essai({ id: 'panneau', a: 'tess@exemple.ca', objet: 'O', texte: 'Sans lien' });
   assert.equal(refus.ok, false);
@@ -355,7 +357,7 @@ test('« M\'envoyer un essai » ne suit pas le mode d\'essai : il part à la per
   const essai = bancReglages({ env: { EMAIL_TEST_RECIPIENT: 'essai@rsn.quebec' }, reglages: { [CLES.modeEssai]: true } });
   assert.deepEqual(await essai.courriels.essai({ id: 'recue', a: 'tess@exemple.ca' }), { ok: true, envoye: true, simule: false });
   assert.deepEqual(essai.envois[0].to, ['tess@exemple.ca']);
-  assert.equal(essai.envois[0].subject, '[ESSAI] Proposition reçue');
+  assert.equal(essai.envois[0].subject, '[ESSAI] Proposition reçue / Suggestion received');
   // Sans adresse d'essai non plus, l'essai n'est pas retenu : il ne passe pas par elle.
   const sansAdresse = bancReglages({ reglages: { [CLES.modeEssai]: true } });
   assert.deepEqual(await sansAdresse.courriels.essai({ id: 'recue', a: 'tess@exemple.ca' }), { ok: true, envoye: true, simule: false });
@@ -379,7 +381,8 @@ test('la liste des six courriels pour le panneau : texte en vigueur, texte d\'or
   const de = (id) => vue.liste.find((c) => c.id === id);
   assert.deepEqual({ ...de('refusee'), reperes: null }, {
     id: 'refusee', nom: 'Proposition refusée', quand: 'Au refus, avec le commentaire', aQui: 'À la personne qui propose', bouton: null, reperes: null,
-    objet: 'Refus', texte: 'Motif :\n{commentaire}', origine: G.origine('refusee'), modifie: true, ignore: null, modifieLe: '2026-11-20T10:00:00.000Z', modifiePar: 'tess@exemple.ca',
+    objet: 'Refus', texte: 'Motif :\n{commentaire}', origine: G.origine('refusee'),
+    bilingue: true, boutonEn: null, objetEn: G.origine('refusee').objetEn, texteEn: G.origine('refusee').texteEn, anglaisDOrigine: true, modifie: true, ignore: null, modifieLe: '2026-11-20T10:00:00.000Z', modifiePar: 'tess@exemple.ca',
   });
   assert.deepEqual(de('refusee').reperes.map((r) => [r.repere, r.requis]), [['{nom}', false], ['{proposition}', false], ['{ressource}', false], ['{commentaire}', true]]);
   assert.ok(de('refusee').reperes.every((r) => r.aide));
@@ -405,10 +408,11 @@ test('enregistrer un gabarit : validé, rangé, écrit ; identique au texte d\'o
   assert.equal(b.faux.de('pages.create').length, 0);
   // Valide : écrit, rangé, et utilisé au prochain envoi.
   assert.deepEqual(await b.courriels.enregistrer({ id: 'approuvee', objet: '  En ligne : {ressource} ', texte: 'Bravo.\r\n\r\n{lien}\r\n', par: 'tess@exemple.ca' }), { ok: true, nom: 'Proposition approuvée' });
-  assert.deepEqual((await b.socle.lire('courriel.approuvee')).valeur, { objet: 'En ligne : {ressource}', texte: 'Bravo.\n\n{lien}' });
+  // Sans anglais dans la demande : l'anglais en vigueur (ici celui d'origine) est rangé avec le français.
+  assert.deepEqual((await b.socle.lire('courriel.approuvee')).valeur, { objet: 'En ligne : {ressource}', texte: 'Bravo.\n\n{lien}', objetEn: G.origine('approuvee').objetEn, texteEn: G.origine('approuvee').texteEn });
   assert.equal((await b.socle.lire('courriel.approuvee')).modifiePar, 'tess@exemple.ca');
   await LES_SIX.approuvee(b.courriels, 'p@exemple.org');
-  assert.equal(b.envois[0].subject, 'En ligne : Outil X');
+  assert.equal(b.envois[0].subject, 'En ligne : Outil X / Suggestion approved: Outil X');
   // Le même texte de nouveau : rien à écrire.
   const ecritures = () => b.faux.de('pages.create').length + b.faux.de('pages.update').length + b.faux.de('blocks.update').length;
   const avant = ecritures();
@@ -426,10 +430,10 @@ test('enregistrer un gabarit : validé, rangé, écrit ; identique au texte d\'o
 test('rétablir le texte d\'origine retire le réglage ; une panne d\'écriture remonte', async () => {
   const b = bancReglages({ reglages: { 'courriel.recue': { objet: 'Reçu', texte: 'Merci {nom}.' } } });
   await LES_SIX.recue(b.courriels, 'p@exemple.org');
-  assert.equal(b.envois[0].subject, 'Reçu');
+  assert.equal(b.envois[0].subject, 'Reçu / Suggestion received');
   assert.deepEqual(await b.courriels.retablir({ id: 'recue', par: 'tess@exemple.ca' }), { ok: true, nom: 'Proposition reçue', retabli: true });
   await LES_SIX.recue(b.courriels, 'p@exemple.org');
-  assert.equal(b.envois[1].subject, 'Proposition reçue');
+  assert.equal(b.envois[1].subject, 'Proposition reçue / Suggestion received');
   assert.deepEqual(await b.courriels.retablir({ id: 'recue', par: 'tess@exemple.ca' }), { ok: true, nom: 'Proposition reçue', retabli: true, inchange: true });
   assert.deepEqual(await b.courriels.retablir({ id: 'inconnu', par: 'tess@exemple.ca' }), { ok: false, code: 'introuvable' });
   assert.deepEqual(await bancReglages({ sansBase: true }).courriels.retablir({ id: 'recue', par: 'tess@exemple.ca' }), { ok: false, code: 'reglages-absents' });
