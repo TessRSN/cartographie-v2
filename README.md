@@ -46,7 +46,7 @@ Chaque fiche a sa propre adresse, du type `cartographie.rsn.quebec/ressource/car
 
 ### Des propositions relues avant publication
 
-Tout le monde peut proposer une ressource, ou une correction à une fiche existante. La personne donne son courriel et reçoit un lien vers le formulaire, sans mot de passe. Sa proposition n'est jamais appliquée directement : elle attend dans une file, et une personne de la liste des approbateurs la relit, la corrige au besoin, puis l'approuve ou la refuse. La personne est prévenue par courriel dans les deux cas.
+Tout le monde peut proposer une ressource, ou une correction à une fiche existante. La personne donne son courriel et reçoit un lien vers le formulaire, sans mot de passe. Sa proposition n'est jamais appliquée directement : elle attend dans une file, et une personne de la liste des approbateurs la relit, la corrige au besoin, puis l'approuve ou la refuse. La personne est prévenue par courriel dans les deux cas. Ces courriels (le lien, l'accusé de réception, l'approbation, le refus) partent en un seul message dans les deux langues : le français, un trait pointillé, puis l'anglais, dont le bouton ouvre la même page en anglais. L'équipe règle les deux textes dans l'écran « Courriels » du panneau ; les courriels destinés à l'équipe restent en français.
 
 ### Ce qui entre dans la cartographie
 

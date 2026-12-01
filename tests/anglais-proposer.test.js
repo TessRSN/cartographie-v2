@@ -344,3 +344,12 @@ test('page /proposer, « Recevoir un lien » : le message affiché (adresse mal 
   await p.langue();
   assert.ok(p.html().includes('id="erreurLien" role="alert">Le service est indisponible pour le moment.'));
 });
+
+test('page /proposer, « Recevoir un lien » : le libellé du champ piège suit la langue, sans changer le piège', () => {
+  assert.equal(TEXTES.contribuer.piege, 'Laisser ce champ vide');
+  assert.equal(TEXTES_EN.contribuer.piege, 'Leave this field empty');
+  const source = lirePublic('js', 'proposer.js');
+  assert.ok(!source.includes('Laisser ce champ vide'), 'le libellé ne reste pas écrit en français dans le script');
+  // Le piège lui-même ne bouge pas : même classe, même champ, hors de la tabulation et des lecteurs d'écran.
+  assert.match(source, /<div class="f-piege" aria-hidden="true"><label>\$\{e\(T\.piege\)\}<input type="text" id="siteLien" name="rsn-verification" tabindex="-1" autocomplete="off"><\/label><\/div>/);
+});

@@ -9,6 +9,9 @@ const { creerReglages } = require('../lib/reglages');
 
 const IDS = ['lien', 'recue', 'approuvee', 'refusee', 'panneau', 'resume'];
 const BON = { id: 'approuvee', objet: 'En ligne : {ressource}', texte: 'Bravo {nom} !\n\n{lien}\n\nMerci.' };
+// Depuis les deux langues : une demande sans anglais garde l'anglais en vigueur, ici celui d'origine.
+const EN_ORIGINE = { objetEn: G.origine('approuvee').objetEn, texteEn: G.origine('approuvee').texteEn };
+const BILINGUES = ['lien', 'recue', 'approuvee', 'refusee'];
 // Les quatre écritures du lot, chacune avec un corps valide.
 const ECRITURES = {
   'enregistrer-courriel': BON,
@@ -39,7 +42,8 @@ test('courriels : les six courriels, l\'état du mode d\'essai et d\'où il vien
     assert.equal(res.corps.service, true);
     assert.deepEqual(res.corps.courriels.map((c) => c.id), IDS);
     for (const c of res.corps.courriels) {
-      assert.deepEqual(Object.keys(c).sort(), ['aQui', 'bouton', 'id', 'ignore', 'modifie', 'modifieLe', 'modifiePar', 'nom', 'objet', 'origine', 'quand', 'reperes', 'texte']);
+      const communes = ['aQui', 'bouton', 'id', 'ignore', 'modifie', 'modifieLe', 'modifiePar', 'nom', 'objet', 'origine', 'quand', 'reperes', 'texte'];
+      assert.deepEqual(Object.keys(c).sort(), BILINGUES.includes(c.id) ? [...communes, 'anglaisDOrigine', 'bilingue', 'boutonEn', 'objetEn', 'texteEn'].sort() : communes, c.id);
       assert.deepEqual(c.origine, G.origine(c.id));
       assert.ok(c.reperes.length && c.reperes.every((r) => r.repere && r.aide && typeof r.requis === 'boolean'), c.id);
       assert.ok(!c.quand.includes('{'), c.id);
@@ -121,11 +125,11 @@ test('enregistrer-courriel : validé, écrit dans « Réglages », noté au jour
   assert.deepEqual(Object.keys(res.corps).sort(), ['courriel', 'ok']);
   assert.deepEqual([res.corps.courriel.id, res.corps.courriel.objet, res.corps.courriel.texte, res.corps.courriel.modifie, res.corps.courriel.modifiePar], ['approuvee', BON.objet, BON.texte, true, 'Tess Berthier']);
   assert.ok(res.corps.courriel.modifieLe);
-  assert.deepEqual(b.reglagesEcrits(), { 'courriel.approuvee': { objet: BON.objet, texte: BON.texte } });
+  assert.deepEqual(b.reglagesEcrits(), { 'courriel.approuvee': { objet: BON.objet, texte: BON.texte, ...EN_ORIGINE } });
   assert.deepEqual(b.journalEcrit(), [{ geste: 'Courriel modifié', par: TESS, sur: 'Proposition approuvée', phrase: 'a modifié le courriel « Proposition approuvée »' }]);
   assert.ok(!JSON.stringify(b.journalEcrit()).includes('Bravo'), 'le texte n\'est pas recopié au journal');
   await b.courriels.approuvee({ a: 'pat@exemple.org', nom: 'Outil X', lienFiche: 'https://carto.exemple/ressource/outil-x', destinataire: 'Pat' });
-  assert.equal(b.envois[0].subject, 'En ligne : Outil X');
+  assert.equal(b.envois[0].subject, 'En ligne : Outil X / Suggestion approved: Outil X');
   assert.ok(b.envois[0].html.includes('<p>Bravo Pat !</p>'));
   // L'écran relu montre le texte enregistré.
   const relu = (await b.lire('courriels', {}, LEA)).corps.courriels.find((c) => c.id === 'approuvee');
@@ -174,7 +178,7 @@ test('retablir-courriel : le réglage est retiré, le texte d\'origine repart, e
   assert.deepEqual(b.reglagesEcrits(), {});
   assert.deepEqual(b.journalEcrit(), [{ geste: 'Courriel rétabli', par: TESS, sur: 'Proposition reçue', phrase: 'a rétabli le texte d\'origine du courriel « Proposition reçue »' }]);
   await b.courriels.propositionRecue({ a: 'pat@exemple.org', titre: 'Nouvelle : X' });
-  assert.equal(b.envois[0].subject, 'Proposition reçue');
+  assert.equal(b.envois[0].subject, 'Proposition reçue / Suggestion received');
   // Rien à rétablir : rien n'est noté.
   const encore = await b.envoyer('retablir-courriel', { id: 'recue' });
   assert.deepEqual([encore.code, encore.corps.inchange], [200, true]);
@@ -214,9 +218,9 @@ test('essai-courriel : le courriel ne part qu\'à la personne connectée, même 
 test('essai-courriel : un brouillon pas encore enregistré peut être essayé, et un brouillon invalide ne part pas', async () => {
   const b = banc({ reglages: { 'courriel.approuvee': { objet: 'Enregistré : {ressource}', texte: '{lien}' } } });
   await b.envoyer('essai-courriel', { id: 'approuvee' });
-  assert.equal(b.envois[0].subject, '[ESSAI] Enregistré : CARTaGENE', 'sans brouillon : le texte en vigueur');
+  assert.equal(b.envois[0].subject, '[ESSAI] Enregistré : CARTaGENE / Suggestion approved: CARTaGENE', 'sans brouillon : le texte en vigueur');
   await b.envoyer('essai-courriel', BON);
-  assert.equal(b.envois[1].subject, '[ESSAI] En ligne : CARTaGENE');
+  assert.equal(b.envois[1].subject, '[ESSAI] En ligne : CARTaGENE / Suggestion approved: CARTaGENE');
   assert.ok(b.envois[1].html.includes('<p>Bravo Sandrine !</p>'));
   assert.deepEqual(b.reglagesEcrits()['courriel.approuvee'].objet, 'Enregistré : {ressource}', 'essayer n\'enregistre rien');
   const refus = await b.envoyer('essai-courriel', { id: 'approuvee', objet: 'O', texte: 'Sans lien <script>' });
@@ -245,7 +249,7 @@ test('essai-courriel en mode d\'essai : il va quand même à la personne connect
   const res = await b.envoyer('essai-courriel', { id: 'recue' });
   assert.deepEqual([res.code, res.corps], [200, { ok: true, envoye: true, simule: false }]);
   assert.deepEqual(b.envois[0].to, [TESS]);
-  assert.equal(b.envois[0].subject, '[ESSAI] Proposition reçue');
+  assert.equal(b.envois[0].subject, '[ESSAI] Proposition reçue / Suggestion received');
   sansSecret(b);
   // Mode d'essai sans adresse d'essai : l'essai part quand même, il ne passe pas par elle.
   const sans = banc({ env: { EMAIL_TEST_RECIPIENT: '' }, reglages: { modeEssai: true } });
@@ -388,7 +392,7 @@ test('sans le journal de l\'équipe, les gestes du lot se font quand même', asy
   const b = banc({ sansJournal: true });
   assert.equal((await b.envoyer('enregistrer-courriel', BON)).code, 200);
   assert.equal((await b.envoyer('mode-essai', { actif: true })).code, 200);
-  assert.deepEqual(b.reglagesEcrits(), { 'courriel.approuvee': { objet: BON.objet, texte: BON.texte }, modeEssai: true });
+  assert.deepEqual(b.reglagesEcrits(), { 'courriel.approuvee': { objet: BON.objet, texte: BON.texte, ...EN_ORIGINE }, modeEssai: true });
 });
 
 test('aucune réponse du lot ne porte l\'adresse d\'essai ni un secret, quel que soit le chemin', async () => {

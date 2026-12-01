@@ -7,6 +7,12 @@ const IDS = ['lien', 'recue', 'approuvee', 'refusee', 'panneau', 'resume'];
 // L'apostrophe droite et sa forme échappée se lisent pareil dans un courriel.
 const lisible = (html) => html.replace(/&#39;/g, "'");
 const liens = (html) => (html.match(/<a\b/g) || []).length;
+// Depuis les deux langues, un courriel aux proposants rend un message double : ce que ces essais
+// vérifient vaut pour sa partie française (la partie anglaise a ses essais dans anglais-courriels.test.js).
+const partieFr = (rendu) => (rendu.bilingue ? { objet: rendu.objets.fr, corps: rendu.parties.fr } : rendu);
+const rendreFr = (...args) => partieFr(G.rendre(...args));
+// L'anglais d'origine, qui complète un gabarit donné en français seulement.
+const enOrigine = (id) => { const o = G.origine(id); return { objetEn: o.objetEn, texteEn: o.texteEn }; };
 
 // ─── Ce que les courriels contenaient avant les gabarits (recopié de lib/courriels.js d'avant ce lot) ───
 const p = (texte) => `<p>${texte}</p>`;
@@ -77,7 +83,7 @@ test('les textes d\'origine donnent les courriels d\'avant : même objet, même 
     ['panneau', { '{lien}': 'https://site/admin?jeton=abc' }, AVANT.panneau({ lien: 'https://site/admin?jeton=abc' })],
   ];
   for (const [id, valeurs, avant] of cas) {
-    const rendu = G.rendre(id, G.origine(id), valeurs);
+    const rendu = rendreFr(id, G.origine(id), valeurs);
     assert.equal(rendu.objet, avant.objet, id);
     assert.equal(lisible(rendu.corps), lisible(avant.corps), id);
   }
@@ -108,23 +114,23 @@ test('le résumé hebdomadaire d\'origine : le compte dans l\'objet, la liste aj
 
 test('{lien} seul sur sa ligne devient le bouton ; ailleurs, c\'est du texte, jamais un lien cliquable', () => {
   const valeurs = { '{but du lien}': 'proposer une ressource', '{lien}': 'https://site/x?a=1&b=2' };
-  const seul = G.rendre('lien', { objet: 'O', texte: 'Avant\n\n{lien}\n\nAprès' }, valeurs);
+  const seul = rendreFr('lien', { objet: 'O', texte: 'Avant\n\n{lien}\n\nAprès' }, valeurs);
   assert.equal(liens(seul.corps), 1);
   assert.ok(seul.corps.includes('<a href="https://site/x?a=1&amp;b=2"'));
   assert.ok(seul.corps.includes('>Ouvrir le formulaire</a>'));
   assert.ok(seul.corps.includes('copiez cette adresse dans votre navigateur :<br>https://site/x?a=1&amp;b=2'));
   // Entouré d'espaces, ou collé au paragraphe voisin sans ligne vide : toujours le bouton.
-  assert.equal(liens(G.rendre('lien', { objet: 'O', texte: 'Avant\n  {lien}\t\nAprès' }, valeurs).corps), 1);
-  const colle = G.rendre('lien', { objet: 'O', texte: 'Avant\n{lien}\nAprès' }, valeurs);
+  assert.equal(liens(rendreFr('lien', { objet: 'O', texte: 'Avant\n  {lien}\t\nAprès' }, valeurs).corps), 1);
+  const colle = rendreFr('lien', { objet: 'O', texte: 'Avant\n{lien}\nAprès' }, valeurs);
   assert.equal(lisible(colle.corps), `<p>Avant</p>${bouton(valeurs['{lien}'], 'Ouvrir le formulaire')}${petit('Après')}`);
   // Dans une phrase : l'adresse en clair, échappée, sans balise de lien.
-  const dedans = G.rendre('lien', { objet: 'O', texte: 'Ouvrez {lien} dans votre navigateur.' }, valeurs);
+  const dedans = rendreFr('lien', { objet: 'O', texte: 'Ouvrez {lien} dans votre navigateur.' }, valeurs);
   assert.equal(liens(dedans.corps), 0);
   assert.equal(dedans.corps, '<p>Ouvrez https://site/x?a=1&amp;b=2 dans votre navigateur.</p>');
   // Deux fois seul : deux boutons, rien de plus.
-  assert.equal(liens(G.rendre('lien', { objet: 'O', texte: '{lien}\n\n{lien}' }, valeurs).corps), 2);
+  assert.equal(liens(rendreFr('lien', { objet: 'O', texte: '{lien}\n\n{lien}' }, valeurs).corps), 2);
   // Un courriel sans bouton ne fabrique pas de lien, même si le texte en demande un.
-  const sans = G.rendre('recue', { objet: 'O', texte: 'Texte\n\n{lien}' }, { '{lien}': 'https://piege.exemple' });
+  const sans = G.rendre('recue', { objet: 'O', texte: 'Texte\n\n{lien}', objetEn: 'O', texteEn: 'Text\n\n{lien}' }, { '{lien}': 'https://piege.exemple' });
   assert.equal(liens(sans.corps), 0);
   assert.ok(!sans.corps.includes('piege.exemple'));
   assert.ok(sans.corps.includes('{lien}'), 'un repère qui n\'est pas de ce courriel reste du texte');
@@ -133,7 +139,7 @@ test('{lien} seul sur sa ligne devient le bouton ; ailleurs, c\'est du texte, ja
 test('tout est échappé : le texte du gabarit comme les valeurs insérées', () => {
   const mechant = '<script>alert(1)</script>"><a href="https://piege.exemple">ici</a>';
   const gabarit = { objet: `Refus <b>{proposition}</b> ${mechant}`, texte: `Bonjour <img src=x onerror=alert(1)> {nom},\n\n${mechant}\n\n{proposition} et {ressource}\n\n{commentaire}` };
-  const rendu = G.rendre('refusee', gabarit, { '{nom}': mechant, '{proposition}': mechant, '{ressource}': mechant, '{commentaire}': `${mechant}\n{lien}\n{nom}` });
+  const rendu = rendreFr('refusee', gabarit, { '{nom}': mechant, '{proposition}': mechant, '{ressource}': mechant, '{commentaire}': `${mechant}\n{lien}\n{nom}` });
   for (const interdit of ['<script', '<img', '<a ', '<b>', 'href="https://piege']) assert.ok(!rendu.corps.includes(interdit), interdit);
   assert.ok(rendu.corps.includes('&lt;script&gt;alert(1)&lt;/script&gt;&quot;&gt;&lt;a href=&quot;https://piege.exemple&quot;&gt;ici&lt;/a&gt;'));
   // Seules balises du corps : celles que le code pose lui-même.
@@ -141,23 +147,25 @@ test('tout est échappé : le texte du gabarit comme les valeurs insérées', ()
   // L'objet est du texte brut : rien n'y est interprété, et il tient sur une ligne.
   assert.equal(rendu.objet, `Refus <b>${mechant}</b> ${mechant}`);
   // Des accolades dans une valeur ne sont pas relues comme des repères.
-  const accolades = G.rendre('refusee', G.origine('refusee'), { '{proposition}': '{commentaire} {lien} {nom}', '{commentaire}': '{proposition}' });
+  const accolades = rendreFr('refusee', G.origine('refusee'), { '{proposition}': '{commentaire} {lien} {nom}', '{commentaire}': '{proposition}' });
   assert.ok(accolades.corps.includes('<strong>{commentaire} {lien} {nom}</strong>'));
   assert.ok(accolades.corps.includes('<em>{proposition}</em>'));
   assert.equal(accolades.objet, 'Proposition non retenue : {commentaire} {lien} {nom}');
   // Une valeur ne peut pas fabriquer un bouton en glissant « {lien} » seul sur une ligne.
   const glisse = G.rendre('approuvee', G.origine('approuvee'), { '{ressource}': 'X\n{lien}\nY', '{lien}': 'https://site/r' });
-  assert.equal(liens(glisse.corps), 1);
+  assert.equal(liens(glisse.parties.fr), 1);
+  assert.equal(liens(glisse.parties.en), 1);
+  assert.equal(liens(G.enveloppe(glisse.corps, glisse)), 3, 'un bouton par langue, et le lien de réponse');
   // L'enveloppe n'ajoute que son propre lien de réponse.
-  assert.equal(liens(G.enveloppe(glisse.corps)), 2);
+  assert.equal(liens(G.enveloppe(glisse.parties.fr)), 2);
 });
 
 test('un retour de ligne dans une valeur ne passe pas dans l\'objet', () => {
   const rendu = G.rendre('refusee', G.origine('refusee'), { '{proposition}': 'Nouvelle : X\r\nBcc: z@z.zz\n\tSuite', '{commentaire}': 'c' });
   assert.ok(!/[\r\n\t]/.test(rendu.objet));
-  assert.equal(rendu.objet, 'Proposition non retenue : Nouvelle : X Bcc: z@z.zz Suite');
+  assert.equal(rendu.objet, 'Proposition non retenue : Nouvelle : X Bcc: z@z.zz Suite / Suggestion not accepted: New: X Bcc: z@z.zz Suite');
   // Ni depuis le gabarit lui-même, s'il venait d'ailleurs que de l'écran.
-  assert.equal(G.rendre('recue', { objet: 'Ligne 1\nLigne 2', texte: 'T' }, {}).objet, 'Ligne 1 Ligne 2');
+  assert.equal(G.rendre('recue', { objet: 'Ligne 1\nLigne 2', texte: 'T', objetEn: 'Line 1\nLine 2', texteEn: 'T' }, {}).objet, 'Ligne 1 Ligne 2 / Line 1 Line 2');
   // {lien} n'est jamais remplacé dans l'objet.
   assert.equal(G.rendre('panneau', { objet: 'Entrez {lien}', texte: '{lien}' }, { '{lien}': 'https://site/admin?jeton=secret' }).objet, 'Entrez {lien}');
 });
@@ -173,7 +181,7 @@ test('mise en forme : paragraphes séparés par une ligne vide, retours de ligne
   assert.equal(avecNom.objet, 'Bonjour Maxime !');
   assert.ok(avecNom.corps.startsWith('<p>Bonjour Maxime,</p>'));
   // Une accolade seule reste du texte.
-  assert.equal(G.rendre('recue', { objet: 'O', texte: 'a { b } c {' }, {}).corps, '<p>a { b } c {</p>');
+  assert.equal(rendreFr('recue', { objet: 'O', texte: 'a { b } c {' }, {}).corps, '<p>a { b } c {</p>');
 });
 
 test('l\'enveloppe garde la mise en page d\'avant', () => {
@@ -220,19 +228,19 @@ test('valider : longueurs, repères inconnus, repère indispensable', () => {
   }
   assert.equal(G.valider('inconnu', { objet: 'O', texte: 'T' }).ok, false);
   // Les caractères de commande sont retirés.
-  assert.deepEqual(G.valider('recue', { objet: 'O\u0000\u0007', texte: 'T\u0000\u001b[0m' }).gabarit, { objet: 'O', texte: 'T[0m' });
+  assert.deepEqual(G.valider('recue', { objet: 'O\u0000\u0007', texte: 'T\u0000\u001b[0m' }).gabarit, { objet: 'O', texte: 'T[0m', ...enOrigine('recue') });
 });
 
 test('le gabarit en vigueur : celui du panneau s\'il est valide, sinon le texte d\'origine', () => {
   const origine = G.origine('approuvee');
   const modifie = { objet: 'En ligne : {ressource}', texte: 'Bravo {nom} !\n\n{lien}' };
-  assert.deepEqual(G.gabaritEnVigueur('approuvee', { etat: 'present', valeur: modifie }), { gabarit: modifie, modifie: true, ignore: null });
+  assert.deepEqual(G.gabaritEnVigueur('approuvee', { etat: 'present', valeur: modifie }), { gabarit: { ...modifie, ...enOrigine('approuvee') }, modifie: true, ignore: null, anglaisDOrigine: true });
   // Enregistré mais devenu invalide : ignoré, pour qu'un courriel ne parte jamais sans son lien.
   for (const valeur of [{ objet: 'O', texte: 'Sans lien' }, { objet: 'O', texte: '{lien} {inconnu}' }, { objet: '', texte: '{lien}' }, 'texte', null, 12, { objet: 'O', texte: `{lien}${'x'.repeat(5000)}` }]) {
-    assert.deepEqual(G.gabaritEnVigueur('approuvee', { etat: 'present', valeur }), { gabarit: origine, modifie: false, ignore: 'invalide' });
+    assert.deepEqual(G.gabaritEnVigueur('approuvee', { etat: 'present', valeur }), { gabarit: origine, modifie: false, ignore: 'invalide', anglaisDOrigine: false });
   }
-  assert.deepEqual(G.gabaritEnVigueur('approuvee', { etat: 'illisible' }), { gabarit: origine, modifie: false, ignore: 'illisible' });
-  for (const lecture of [{ etat: 'absent' }, { etat: 'inconnu' }, null, undefined]) assert.deepEqual(G.gabaritEnVigueur('approuvee', lecture), { gabarit: origine, modifie: false, ignore: null });
+  assert.deepEqual(G.gabaritEnVigueur('approuvee', { etat: 'illisible' }), { gabarit: origine, modifie: false, ignore: 'illisible', anglaisDOrigine: false });
+  for (const lecture of [{ etat: 'absent' }, { etat: 'inconnu' }, null, undefined]) assert.deepEqual(G.gabaritEnVigueur('approuvee', lecture), { gabarit: origine, modifie: false, ignore: null, anglaisDOrigine: false });
 });
 
 test('chaque courriel a des valeurs d\'exemple pour l\'aperçu et l\'essai, qui remplissent tous ses repères', () => {
@@ -242,7 +250,7 @@ test('chaque courriel a des valeurs d\'exemple pour l\'aperçu et l\'essai, qui 
     if (c.reperes.includes('{lien}')) assert.ok(ex.valeurs['{lien}'].startsWith('https://carto.exemple/'), c.id);
     const rendu = G.rendre(c.id, G.origine(c.id), ex.valeurs, ex);
     assert.ok(!/\{[^{}]*\}/.test(rendu.objet + rendu.corps), `${c.id} : aucun repère ne reste`);
-    assert.equal(liens(rendu.corps), c.bouton ? 1 : 0, c.id);
+    assert.equal(liens(rendu.corps), c.bouton ? (c.bilingue ? 2 : 1) : 0, c.id);
   }
   assert.ok(G.exemple('resume').propositions.length >= 2);
   assert.ok(G.exemple('lien').valeurs['{lien}'].startsWith('https://cartographie.rsn.quebec/'));
@@ -262,6 +270,6 @@ test('un courriel à bouton exige le repère {lien} seul sur sa ligne', () => {
 });
 
 test("objet : les caractères de commande et de sens d'écriture d'une valeur n'y entrent pas", () => {
-  const rendu = G.rendre('recue', { objet: 'Reçu : {proposition}', texte: 'T' }, { '{proposition}': 'a\u0000b\u001bc‮d⁦e‏f' });
-  assert.equal(rendu.objet, 'Reçu : abcdef');
+  const rendu = G.rendre('recue', { objet: 'Reçu : {proposition}', texte: 'T', objetEn: 'Received: {proposition}', texteEn: 'T' }, { '{proposition}': 'a\u0000b\u001bc‮d⁦e‏f' });
+  assert.equal(rendu.objet, 'Reçu : abcdef / Received: abcdef');
 });

@@ -433,7 +433,7 @@ function dessinerDemandeDeLien() {
     ${message ? `<p class="f-avis alerte">${e(dire(message))}</p>` : `<p class="f-intro">${e(T.lienIntro)}</p>`}
     <div class="champ"><label for="courrielLien">${e(T.courriel)}</label><input type="email" id="courrielLien" maxlength="254" autocomplete="email" value="${e(dejaEcrit)}" required>
       <p class="erreur" id="erreurLien" role="alert">${e(demande.erreur ? T[demande.erreur] : '')}</p></div>
-    <div class="f-piege" aria-hidden="true"><label>Laisser ce champ vide<input type="text" id="siteLien" name="rsn-verification" tabindex="-1" autocomplete="off"></label></div>
+    <div class="f-piege" aria-hidden="true"><label>${e(T.piege)}<input type="text" id="siteLien" name="rsn-verification" tabindex="-1" autocomplete="off"></label></div>
     <div class="f-actions"><a class="f-bouton" href="/">${e(T.retourCarte)}</a><button type="submit" class="f-bouton principal droite" ${demande.envoi ? 'disabled' : ''}>${e(T.recevoir)}</button></div>${htmlQuestion()}</form>`;
 }
 // L'envoi de la demande de lien. L'écouteur est délégué (voir plus bas) : l'écran peut être redessiné pendant l'envoi.

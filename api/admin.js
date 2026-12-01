@@ -36,10 +36,12 @@
  *   POST retirer        { personne }            → coupe l'accès sans rien supprimer (Administration) ; jamais soi-même
  *   POST regler-resume  { personne, actif }     → le résumé hebdomadaire : le sien, ou celui de tous en Administration
  *   GET  courriels                              → les six courriels (texte en vigueur, texte d'origine, repères), et le mode d'essai en vigueur ;
+ *                                                 les quatre courriels aux proposants sont dans les deux langues (objetEn, texteEn)
  *                                                 pour l'Administration seulement, « adresseEssai » : l'adresse d'essai en vigueur et d'où elle vient
- *   POST enregistrer-courriel { id, objet, texte } → enregistre le texte d'un courriel, après vérification (Administration)
- *   POST retablir-courriel    { id }            → le texte d'origine revient (Administration)
- *   POST essai-courriel { id, objet, texte }    → envoie le courriel, rempli de valeurs d'exemple, à la personne connectée
+ *   POST enregistrer-courriel { id, objet, texte, objetEn, texteEn } → enregistre le texte d'un courriel, après vérification (Administration) ;
+ *                                                 objetEn et texteEn : l'anglais d'un courriel bilingue, donnés ensemble ou pas du tout
+ *   POST retablir-courriel    { id, langue }    → le texte d'origine revient (Administration) ; langue ('fr' ou 'en') : pour cette langue seulement
+ *   POST essai-courriel { id, objet, texte, objetEn, texteEn } → envoie le courriel, rempli de valeurs d'exemple, à la personne connectée
  *                                                 et à elle seule, mode d'essai actif ou non (Administration) ; objet et texte : un brouillon à essayer
  *   POST mode-essai     { actif, confirme }     → active ou coupe le mode d'essai des courriels (Administration) ;
  *                                                 le couper exige « confirme: true »
@@ -138,13 +140,21 @@ const GESTES_EQUIPE = {
 const ADRESSE_BRUTE_MAX = 400;
 const OBJET_BRUT_MAX = 1000;
 const TEXTE_BRUT_MAX = 20000;
-const brouillonLisible = (c) => texteCourt(c.objet, OBJET_BRUT_MAX) && texteCourt(c.texte, TEXTE_BRUT_MAX);
+// L'anglais d'un courriel bilingue : son objet et son texte ensemble, ou ni l'un ni l'autre (le module
+// garde alors l'anglais en vigueur). Pour un courriel d'équipe, le module n'en tient pas compte.
+const anglaisLisible = (c) => (c.objetEn === undefined && c.texteEn === undefined) || (texteCourt(c.objetEn, OBJET_BRUT_MAX) && texteCourt(c.texteEn, TEXTE_BRUT_MAX));
+const brouillonLisible = (c) => texteCourt(c.objet, OBJET_BRUT_MAX) && texteCourt(c.texte, TEXTE_BRUT_MAX) && anglaisLisible(c);
+const brouillonDe = (c) => ({ objet: c.objet, texte: c.texte, ...(c.objetEn === undefined ? {} : { objetEn: c.objetEn, texteEn: c.texteEn }) });
 const GESTES_COURRIEL = {
-  'enregistrer-courriel': { lisible: (c) => texteCourt(c.id, 40) && brouillonLisible(c), faire: (d, c, par) => d.courriels.enregistrer({ id: c.id, objet: c.objet, texte: c.texte, par }) },
-  'retablir-courriel': { lisible: (c) => texteCourt(c.id, 40), faire: (d, c, par) => d.courriels.retablir({ id: c.id, par }) },
+  'enregistrer-courriel': { lisible: (c) => texteCourt(c.id, 40) && brouillonLisible(c), faire: (d, c, par) => d.courriels.enregistrer({ id: c.id, ...brouillonDe(c), par }) },
+  // langue : rétablir une seule des deux langues d'un courriel bilingue.
+  'retablir-courriel': {
+    lisible: (c) => texteCourt(c.id, 40) && (c.langue === undefined || ((c.langue === 'fr' || c.langue === 'en') && !!courrielDe(c.id) && courrielDe(c.id).bilingue === true)),
+    faire: (d, c, par) => d.courriels.retablir({ id: c.id, par, ...(c.langue === undefined ? {} : { langue: c.langue }) }),
+  },
   'essai-courriel': {
-    lisible: (c) => texteCourt(c.id, 40) && ((c.objet === undefined && c.texte === undefined) || brouillonLisible(c)),
-    faire: (d, c, par, origine) => d.courriels.essai({ id: c.id, a: par, ...(c.objet === undefined ? {} : { objet: c.objet, texte: c.texte }), site: origine }),
+    lisible: (c) => texteCourt(c.id, 40) && ((c.objet === undefined && c.texte === undefined && c.objetEn === undefined && c.texteEn === undefined) || brouillonLisible(c)),
+    faire: (d, c, par, origine) => d.courriels.essai({ id: c.id, a: par, ...(c.objet === undefined ? {} : brouillonDe(c)), site: origine }),
   },
 };
 // Les réglages du site. Le texte est vérifié dans lib/reglages-site.js ; ici, seulement sa forme et
@@ -254,7 +264,7 @@ const JOURNAL = {
   'regler-resume': (r) => (r.inchange ? null : ligne('Résumé réglé', r.nom, `${r.resume ? 'a activé' : 'a arrêté'} le résumé hebdomadaire pour ${r.nom}`)),
   // Le texte d'un courriel n'est jamais recopié au journal : seulement le nom du courriel.
   'enregistrer-courriel': (r) => (r.inchange ? null : r.retabli ? JOURNAL['retablir-courriel'](r) : ligne('Courriel modifié', r.nom, `a modifié le courriel « ${r.nom} »`)),
-  'retablir-courriel': (r) => (r.inchange ? null : ligne('Courriel rétabli', r.nom, `a rétabli le texte d'origine du courriel « ${r.nom} »`)),
+  'retablir-courriel': (r) => (r.inchange ? null : ligne('Courriel rétabli', r.nom, `a rétabli le texte ${{ fr: 'français ', en: 'anglais ' }[r.langue] || ''}d'origine du courriel « ${r.nom} »`)),
   // L'adresse d'essai n'est jamais recopiée au journal.
   'adresse-essai': (r) => (r.inchange ? null : ligne("Adresse d'essai changée", 'Courriels', r.retiree
     ? "a retiré l'adresse d'essai réglée dans le panneau : celle de l'hébergeur reprend"
