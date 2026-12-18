@@ -54,7 +54,17 @@ function creerGestionnaire({ source = donneesPubliques, gabarit = lireGabarit, j
       res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=300');
       return res.status(200).send(rendreRobots(indexation, origine));
     }
-    if (vue === 'accueil') return html(200, rendreAccueil(gabarit(), { origine, indexation }));
+    if (vue === 'accueil') {
+      // L'accueil porte un lien vers chaque fiche. Si Notion ne répond pas, il est servi sans la
+      // liste plutôt qu'en erreur, et n'est alors gardé nulle part.
+      try {
+        const fiches = (await source()).ressources;
+        return html(200, rendreAccueil(gabarit(), { origine, indexation, fiches }));
+      } catch (err) {
+        journal('[ressource] Accueil servi sans la liste des fiches :', err.message);
+        return html(200, rendreAccueil(gabarit(), { origine, indexation }), 'no-store');
+      }
+    }
 
     let donnees;
     try {
