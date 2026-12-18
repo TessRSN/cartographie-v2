@@ -274,3 +274,71 @@ test('une adresse mal formée ne déclenche aucune relecture', async () => {
   assert.equal(res.code, 404);
   assert.equal(relectures, 0);
 });
+
+// Référencement : ce que lit un moteur de recherche sans exécuter le script de la page.
+test("l'accueil servi contient un lien par fiche, noms et phrases échappés", () => {
+  const fiches = [fiche(), fiche({ nom: 'A <b>&</b> "B"', adresse: 'a-b', phrase: 'Phrase <script>x</script>' })];
+  const html = rendreAccueil(gabarit, { origine, indexation: true, fiches });
+  assert.ok(html.includes('<a href="/ressource/cartagene">CARTaGENE</a>'));
+  assert.ok(html.includes('Cohorte populationnelle du Québec.'));
+  assert.ok(html.includes('<a href="/ressource/a-b">A &lt;b&gt;&amp;&lt;/b&gt; &quot;B&quot;</a>'));
+  assert.ok(!html.includes('<script>x</script>'));
+  // La liste est dans le conteneur que le script de la page remplace par les cartes.
+  assert.match(html, /<div id="cartes" class="cards-grid"><ul class="liste-statique">[\s\S]*?<\/ul><\/div>/);
+  // Triée par nom, comme un index.
+  assert.ok(html.indexOf('/ressource/a-b') < html.indexOf('/ressource/cartagene'));
+});
+
+test("l'accueil sans fiches reste le gabarit, conteneur des cartes vide", () => {
+  const html = rendreAccueil(gabarit, { origine, indexation: true });
+  assert.ok(html.includes('<div id="cartes" class="cards-grid"></div>'));
+});
+
+test("la fonction sert l'accueil avec les liens, et sans eux si Notion est injoignable", async () => {
+  let g = creerGestionnaire({ source, gabarit: () => gabarit });
+  let res = reponse(); await g(requete({ vue: 'accueil' }), res);
+  assert.equal(res.code, 200);
+  assert.ok(res.corps.includes('<a href="/ressource/cartagene">CARTaGENE</a>'));
+  const journal = [];
+  g = creerGestionnaire({ source: async () => { throw new Error('secret'); }, gabarit: () => gabarit, journal: (...a) => journal.push(a.join(' ')) });
+  res = reponse(); await g(requete({ vue: 'accueil' }), res);
+  assert.equal(res.code, 200);
+  assert.ok(res.corps.includes('<div id="cartes" class="cards-grid"></div>'));
+  assert.ok(!res.corps.includes('secret'));
+  assert.equal(journal.length, 1);
+  // Un accueil sans liste n'est pas gardé par le CDN : la liste revient dès que Notion répond.
+  assert.equal(res.entetes['Cache-Control'], 'no-store');
+});
+
+test("la page d'une ressource a un seul h1 : le nom de la ressource", () => {
+  const { html, manquants } = rendrePage(gabarit, fiche(), { origine, indexation: true });
+  assert.deepEqual(manquants, []);
+  const h1 = html.match(/<h1[\s>][\s\S]*?<\/h1>/g) || [];
+  assert.equal(h1.length, 1);
+  assert.equal(h1[0], '<h1 class="fiche-nom card-name">CARTaGENE</h1>');
+  // Le titre du site reste dans le bandeau, avec son identifiant et sa clé de texte.
+  assert.ok(html.includes('<div id="titrePage" class="titre-site" data-texte="titre">Cartographie des ressources en santé numérique</div>'));
+});
+
+test("l'accueil garde le titre du site en h1", () => {
+  const html = rendreAccueil(gabarit, { origine, indexation: true, fiches: [fiche()] });
+  assert.deepEqual(html.match(/<h1[\s>][\s\S]*?<\/h1>/g), ['<h1 id="titrePage" data-texte="titre">Cartographie des ressources en santé numérique</h1>']);
+});
+
+test("robots laisse lire l'export des fiches, dont la page a besoin pour s'afficher", () => {
+  const ouvert = rendreRobots(true, origine);
+  assert.ok(ouvert.includes('Allow: /api/export\n'));
+  assert.ok(ouvert.includes('Disallow: /api/\n'));
+});
+
+test("l'export des fiches n'est pas indexé lui-même", () => {
+  const vercel = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'vercel.json'), 'utf8'));
+  const regle = vercel.headers.find((h) => h.source === '/api/export');
+  assert.ok(regle && regle.headers.some((x) => x.key === 'X-Robots-Tag' && x.value === 'noindex'));
+});
+
+test('le gabarit garde les repères du référencement exactement une fois', () => {
+  for (const re of [/<div id="cartes" class="cards-grid"><\/div>/g, /<h1 id="titrePage" data-texte="titre">[^<]*<\/h1>/g]) {
+    assert.equal((gabarit.match(re) || []).length, 1, String(re));
+  }
+});

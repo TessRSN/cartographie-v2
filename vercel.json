@@ -77,6 +77,15 @@
       ]
     },
     {
+      "source": "/api/export",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex"
+        }
+      ]
+    },
+    {
       "source": "/logos/(.*)",
       "headers": [
         {
